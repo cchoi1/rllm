@@ -41,22 +41,22 @@ MODEL_PATH="agentica-org/DeepCoder-1.5B-Preview"
 RUN_DIR=/scratch/m000123/context_manager_caroline/rllm/runs/$(date +%m-%d-%H-%M)
 mkdir -p "$RUN_DIR"
 
-# ---- Remote vLLM endpoint on Node A ----
+# ---- Remote sglang endpoint on Node A ----
 # Preferred: server writes this path when it starts (see previous reply)
-ENDPOINT_FILE=/scratch/m000123/context_manager_caroline/vllm_endpoint.txt
+ENDPOINT_FILE=/scratch/m000123/context_manager_caroline/rllm/sglang_endpoint.txt
 
 # Fallback hostname if file isn't present
-FALLBACK_HOST="n03.marlowe.stanford.edu"
+FALLBACK_HOST="n18.marlowe.stanford.edu"
 FALLBACK_PORT=12345
 
 if [[ -f "$ENDPOINT_FILE" ]]; then
-  VLLM_BASE_URL="$(cat "$ENDPOINT_FILE")"
+  SGLANG_BASE_URL="$(cat "$ENDPOINT_FILE")"
 else
-  VLLM_BASE_URL="http://${FALLBACK_HOST}:${FALLBACK_PORT}/v1"
+  SGLANG_BASE_URL="http://${FALLBACK_HOST}:${FALLBACK_PORT}/v1"
 fi
 
-echo "=== vLLM Solver Configuration ==="
-echo "Base URL: $VLLM_BASE_URL"
+echo "=== sglang Solver Configuration ==="
+echo "Base URL: $SGLANG_BASE_URL"
 echo "Model:    $MODEL_PATH"
 echo "=================================="
 
@@ -65,24 +65,24 @@ echo "=================================="
 # ------------------------------
 READY=0
 for i in {1..20}; do
-  # vLLM ignores API key by default; header kept for compatibility
-  if curl -sS -H "Authorization: " "${VLLM_BASE_URL}/models" | grep -q "${MODEL_PATH}"; then
-    echo "Remote vLLM is reachable and serving ${MODEL_PATH}"
+  # sglang ignores API key by default; header kept for compatibility
+  if curl -sS -H "Authorization: " "${SGLANG_BASE_URL}/models" | grep -q "${MODEL_PATH}"; then
+    echo "Remote sglang is reachable and serving ${MODEL_PATH}"
     READY=1
     break
   fi
-  echo "Waiting for remote vLLM at ${VLLM_BASE_URL} ... (${i}/20)"
+  echo "Waiting for remote sglang at ${SGLANG_BASE_URL} ... (${i}/20)"
   sleep 6
 done
 if [[ $READY -ne 1 ]]; then
-  echo "ERROR: Could not reach remote vLLM at ${VLLM_BASE_URL} or model not listed."
+  echo "ERROR: Could not reach remote sglang at ${SGLANG_BASE_URL} or model not listed."
   exit 1
 fi
 
 # quick ping
 curl -sS -H "Content-Type: application/json" \
   -d "{\"model\":\"$MODEL_PATH\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" \
-  "${VLLM_BASE_URL}/chat/completions" || true
+  "${SGLANG_BASE_URL}/chat/completions" || true
 echo
 
 NUM_GPUS=8
@@ -109,11 +109,9 @@ python3 -m examples.context_manager.train_cm \
     data.max_response_length=8192 \
     +env_args.solver_remote.temperature=0.0 \
     +env_args.solver_remote.max_tokens=8192 \
-    +env_args.solver_remote.base_url="$VLLM_BASE_URL" \
-    +env_args.solver_remote.api_key="$VLLM_API_KEY" \
+    +env_args.solver_remote.base_url="$SGLANG_BASE_URL" \
     +env_args.solver_remote.model="$MODEL_PATH" \
-    +env_args.reward_kwargs.remote_url="$VLLM_BASE_URL" \
-    +env_args.reward_kwargs.remote_api_key="$VLLM_API_KEY" \
+    +env_args.reward_kwargs.remote_url="$SGLANG_BASE_URL" \
     +env_args.reward_kwargs.solver_model_path="$MODEL_PATH" \
     actor_rollout_ref.model.path="$MODEL_PATH" \
     actor_rollout_ref.hybrid_engine=True \
@@ -145,7 +143,7 @@ python3 -m examples.context_manager.train_cm \
     actor_rollout_ref.rollout.enforce_eager=False \
     actor_rollout_ref.rollout.temperature=0.6 \
     actor_rollout_ref.rollout.top_p=0.95 \
-    actor_rollout_ref.rollout.gpu_memory_utilization=0.9 \
+    actor_rollout_ref.rollout.gpu_memory_utilization=0.8 \
     actor_rollout_ref.rollout.n=8 \
     actor_rollout_ref.rollout.val_kwargs.n=2 \
     actor_rollout_ref.rollout.val_kwargs.temperature=0.6 \
