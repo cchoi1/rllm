@@ -26,13 +26,7 @@ def register_deepcoder_chunked_dataset():
     """Register the chunked DeepCoder dataset for training."""
     
     # Path to the chunked DeepCoder dataset
-    deepcoder_chunks_dir = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),  # Go up to rllm root
-        "rllm", 
-        "data", 
-        "datasets", 
-        "deepcoder_verl_chunks"
-    )
+    deepcoder_chunks_dir = "/scratch/m000123/context_manager_caroline/datasets/deepcoder_verl_chunks"
     
     if not os.path.exists(deepcoder_chunks_dir):
         print(f"DeepCoder chunks directory not found: {deepcoder_chunks_dir}")
@@ -64,8 +58,8 @@ def register_deepcoder_chunked_dataset():
 @hydra.main(config_path="pkg://rllm.trainer.config", config_name="ppo_trainer", version_base=None)
 def main(config):
     # Register chunked DeepCoder dataset
-    # train_dataset, _ = register_deepcoder_chunked_dataset()
-    train_dataset = DatasetRegistry.load_dataset("lcb", "train")
+    train_dataset, _ = register_deepcoder_chunked_dataset()
+    # train_dataset = DatasetRegistry.load_dataset("lcb", "train")
     test_dataset = DatasetRegistry.load_dataset("lcb", "test")
     
     if train_dataset is None:
@@ -83,6 +77,7 @@ def main(config):
     solver_remote_model = getattr(solver_remote_cfg, "model", None) or default_model_name
     solver_remote_api_key = getattr(solver_remote_cfg, "api_key", None) or "None"
     solver_remote_max_tokens = getattr(solver_remote_cfg, "max_tokens", None) or default_max_tokens
+    solver_remote_temperature = getattr(solver_remote_cfg, "temperature", None) or 0.0
 
     env_args = {
         "reward_fn": rllm_reward_fn_context_assist,
@@ -92,9 +87,10 @@ def main(config):
             "remote_api_key": solver_remote_api_key,
             "timeout_s": 600.0,
             "gen": {
-                "temperature": 0.0,
+                "temperature": solver_remote_temperature,
                 "max_tokens": solver_remote_max_tokens,
             },
+            "use_solver_cot": False,
             "use_marginal_improvement": True,
             "fractional_shaping": False,
             "use_together_code_interpreter": False,
@@ -103,7 +99,7 @@ def main(config):
             "base_url": solver_remote_url,
             "api_key": solver_remote_api_key,
             "model": solver_remote_model,
-            "temperature": 0.0,
+            "temperature": solver_remote_temperature,
             "max_tokens": solver_remote_max_tokens,
         },
         "max_turns": 4,

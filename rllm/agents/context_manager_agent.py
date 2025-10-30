@@ -1,11 +1,9 @@
-# rllm/agents/cm/context_manager_agent.py
 from __future__ import annotations
 import copy
 import re
 from typing import Any, Dict, List, Optional
 
 from rllm.agents.agent import Action, BaseAgent, Step, Trajectory
-
 
 def _truncate(s: Any, length: int = 1200) -> str:
     s = s if isinstance(s, str) else str(s)
@@ -14,59 +12,37 @@ def _truncate(s: Any, length: int = 1200) -> str:
     half = length // 2
     return s[:half] + "...(truncated)..." + s[-half:]
 
-
 def _format_verifier_results(verifier_results: Dict[str, Any]) -> str:
-    """
-    Format verifier results concisely into text.
-    
-    Args:
-        verifier_results: Dict with keys 'all_passed', 'test_results', 'total_tests', 'passed_tests'
-    
-    Returns:
-        Concise text summary of test results
-    """
     if not isinstance(verifier_results, dict):
         return str(verifier_results)
-    
     all_passed = verifier_results.get('all_passed', False)
     total_tests = verifier_results.get('total_tests', 0)
     passed_tests = verifier_results.get('passed_tests', 0)
     test_results = verifier_results.get('test_results', [])
-    
-    # Summary line
     summary = f"Tests: {passed_tests}/{total_tests} passed"
     if all_passed:
         return f"{summary} - All tests passed!"
-    
-    # Format failed tests
     failed_tests = []
-    for i, test in enumerate(test_results):  # Limit to first 3 failed tests
+    for i, test in enumerate(test_results):
         if not test.get('passed', True):
             input_data = test.get('input', 'N/A')
             expected = test.get('expected', 'N/A')
             output = test.get('output', 'N/A')
             error_msg = test.get('error_message', '')
-            
-            # Truncate long inputs/outputs
             input_str = _truncate(str(input_data), 100)
             expected_str = _truncate(str(expected), 100)
             output_str = _truncate(str(output), 100)
-            
-            failed_test = f"Test {i+1}: input={input_str}, expected={expected_str}, got={output_str}"
+            msg = f"Test {i+1}: input={input_str}, expected={expected_str}, got={output_str}"
             if error_msg:
-                failed_test += f" ({error_msg})"
-            failed_tests.append(failed_test)
-    
-    if failed_tests:
-        return f"{summary} \nFailed tests:\n" + "\n".join(failed_tests)
-    else:
-        return f"{summary} "
+                msg += f" ({error_msg})"
+            failed_tests.append(msg)
+    return f"{summary} \nFailed tests:\n" + "\n".join(failed_tests) if failed_tests else f"{summary} "
 
 
 class ContextManagerAgent(BaseAgent):
     """
-    A feedback-only agent: given (problem, last_solver_output, last_error_trace, optional test_results),
-    produce concise, actionable feedback that helps the Solver fix the code.
+    Feedback-only agent: observes (problem, latest solver output, verifier results),
+    produces concise actionable feedback. Supports stateless prompts per step.
     """
 
     def __init__(
@@ -74,7 +50,9 @@ class ContextManagerAgent(BaseAgent):
         remove_cm_thinking: bool,
         system_instruction: str,
         use_memory: bool,
-        use_solver_cot: bool
+        use_solver_cot: bool,
+        keep_history: bool = False,
+        memory_max_chars: int = 4000,   # soft cap for running summary
     ):
         self._trajectory = Trajectory()
         self._messages: List[Dict[str, str]] = []
@@ -84,15 +62,18 @@ class ContextManagerAgent(BaseAgent):
         self.remove_cm_thinking = remove_cm_thinking
         self.system_instruction = system_instruction
         self.use_memory = use_memory
-        self._initialized = False
+        self.use_solver_cot = use_solver_cot
 
-        # Memory for tracking previous attempts and generated summaries
+        # history policy
+        self.keep_history = keep_history
+
+        # memory / summary
         self._attempt_history: List[Dict[str, Any]] = []
         self._problem_summary: str = ""
         self._current_summary: str = ""
+        self._memory_max_chars = int(memory_max_chars)
 
-        # Solver CoT
-        self.use_solver_cot = use_solver_cot
+        self._initialized = False
 
     # ---------- BaseAgent API ----------
 
@@ -102,51 +83,76 @@ class ContextManagerAgent(BaseAgent):
         self._current_obs_str = None
         self._current_obs = None
         self._initialized = False
-        # Reset memory
         self._attempt_history = []
         self._problem_summary = ""
         self._current_summary = ""
 
+    def _build_fresh_messages(self, obs_text: str) -> List[Dict[str, str]]:
+        msgs: List[Dict[str, str]] = []
+        if self.system_instruction:
+            msgs.append({"role": "system", "content": self.system_instruction})
+        msgs.append({"role": "user", "content": obs_text})
+        return msgs
+
     def update_from_env(self, observation: Any, reward: float, done: bool, info: dict, **kwargs):
-        """
-        Accepts observations produced by ContextManagerEnv.reset() or ContextManagerEnv.step():
-          {"round_idx", "problem", "feedback", "solver_output", "verifier_results"}
-        """
-        # End the trajectory if the Solver's solution is correct
+        """Build prompt for the current step only (unless keep_history=True)."""
         if done:
             return
 
-        # Lazily add a 'system' rule once per episode
-        if not self._initialized and self.system_instruction:
+        # Lazy system message if we *do* keep history
+        if self.keep_history and not self._initialized and self.system_instruction:
             self._messages.append({"role": "system", "content": self.system_instruction})
             self._initialized = True
 
-        # Update memory with current observation
-        if self.use_memory:
-            self._update_memory(observation)
+        # # Update running memory from observation (not the model output)
+        # if self.use_memory:
+        #     self._update_memory(observation)
 
+        # Text for the user turn (stateless description of current state)
         obs_text = self._format_observation(observation)
-        self._messages.append({"role": "user", "content": obs_text})
+
+        if self.keep_history:
+            # Append to existing chat
+            self._messages.append({"role": "user", "content": obs_text})
+        else:
+            # Rebuild a fresh prompt each step: [system?, user(obs)]
+            self._messages = self._build_fresh_messages(obs_text)
+
         self._current_obs_str = obs_text
         self._current_obs = observation
 
     def update_from_model(self, response: str, **kwargs) -> Action:
         """
-        Turn model response into the feedback action. If remove_cm_thinking=True,
-        strip a single </think> block.
+        Convert model response to action. If remove_cm_thinking=True,
+        strip a single </think> block from the *returned action* only.
         """
-        if self.remove_cm_thinking and response.count("</think>") == 1:
-            thought, action = response.split("</think>")
-            thought += "</think>"
-            action = action.strip()
-            self._messages.append({"role": "assistant", "content": response})
-        else:
-            action = response
-            self._messages.append({"role": "assistant", "content": response})
+        action = response
+        thought = ""
 
-        # Extract and store the updated summary if memory is enabled
-        if self.use_memory:
-            self._extract_and_store_summary(response)
+        if self.remove_cm_thinking:
+            # Robust: tolerate missing tags / cutoffs
+            if "</think>" in response:
+                pre, post = response.split("</think>", 1)
+                # Capture inner content if <think> exists, otherwise just treat pre as thought
+                if "<think>" in pre:
+                    thought_inner = pre.split("<think>", 1)[1].strip()
+                else:
+                    thought_inner = pre.strip()
+                thought = (thought_inner + "</think>").strip()
+                action = post.strip()
+            else:
+                if self.use_memory:
+                    thought = response
+                    action = ""
+            # else: treat full response as action
+
+        # Only echo assistant turn if explicitly requested
+        if self.keep_history:
+            self._messages.append({"role": "assistant", "content": action})
+
+        # # Update memory from full response if desired (keeps running summary small)
+        # if self.use_memory:
+        #     self._extract_and_store_summary(response)
 
         step = Step(
             chat_completions=copy.deepcopy(self.chat_completions),
@@ -154,121 +160,131 @@ class ContextManagerAgent(BaseAgent):
             model_response=response,
             observation=self._current_obs_str,
         )
+        try:
+            setattr(step, "thought", thought)
+        except Exception:
+            pass
+
         self._trajectory.steps.append(step)
         return Action(action=action)
 
+    # ---------- Memory / Prompt Formatting ----------
+
     def _extract_and_store_summary(self, response: str):
-        """Extract the updated summary from the agent's response and store it"""
-        # Look for summary section in the response
-        # The agent should format responses with clear sections
-        summary_match = re.search(r"##? Summary[:\s]*\n(.*?)(?=\n##? |\n##? Feedback|\n##? Analysis|\n$)", response, re.DOTALL | re.IGNORECASE)
-        if summary_match:
-            self._current_summary = summary_match.group(1).strip()
+        """Extract an updated summary from the agent's response."""
+        m = re.search(
+            r"##?\s*Summary[:\s]*\n(.*?)(?=\n##?\s|\Z)",
+            response,
+            re.DOTALL | re.IGNORECASE,
+        )
+        if m:
+            candidate = m.group(1).strip()
         else:
-            # If no explicit summary section, try to extract from the beginning
-            # Look for content before any clear section markers
-            lines = response.split('\n')
-            summary_lines = []
+            # Heuristic: take leading lines before any section headers
+            lines = response.splitlines()
+            buf = []
             for line in lines:
-                if line.strip().startswith('##') or line.strip().startswith('**') or 'feedback' in line.lower() or 'analysis' in line.lower():
+                low = line.strip().lower()
+                if low.startswith("##") or "feedback" in low or "analysis" in low:
                     break
                 if line.strip():
-                    summary_lines.append(line.strip())
-            
-            if summary_lines:
-                self._current_summary = '\n'.join(summary_lines).strip()
+                    buf.append(line.strip())
+            candidate = "\n".join(buf).strip()
 
-    def _update_memory(self, observation: Dict[str, Any]):
-        """Update memory with current observation"""
-        round_idx = observation.get("round_idx", 0)
-        problem = observation.get("problem", "")
-        solver_output = observation.get("solver_output", "")
-        solver_full_output = observation.get("solver_full_output", "")
-        verifier_results = observation.get("verifier_results", {})
-        feedback = observation.get("feedback", "")
-        
-        # Store attempt in history
-        attempt = {
-            "round_idx": round_idx,
-            "solver_output": solver_output,
-            "solver_full_output": solver_full_output,
-            "verifier_results": verifier_results,
-            "feedback": feedback,
-            "passed_tests": observation.get("passed_tests", 0),
-            "total_tests": observation.get("total_tests", 0),
-            "solved": observation.get("solved", False)
-        }
-        
-        # Update or add to history
-        if round_idx < len(self._attempt_history):
-            self._attempt_history[round_idx] = attempt
-        else:
-            self._attempt_history.append(attempt)
-        
-        # Update problem summary if this is the first round
-        if round_idx == 0:
-            self._problem_summary = problem
+        if candidate:
+            # Soft clamp summary length
+            # if len(candidate) > self._memory_max_chars:
+            #     candidate = _truncate(candidate, self._memory_max_chars)
+            self._current_summary = candidate
+
+    # def _update_memory(self, observation: Dict[str, Any]):
+    #     """
+    #     Maintain compact running memory for the episode.
+    #     This NEVER affects chat history directly; it only feeds _format_observation.
+    #     """
+    #     round_idx = int(observation.get("round_idx", 0))
+    #     problem = observation.get("problem", "") or ""
+    #     solver_output = observation.get("solver_output", "") or ""
+    #     solver_full_output = observation.get("solver_full_output", "") or ""
+    #     verifier_results = observation.get("verifier_results", {}) or {}
+    #     feedback = observation.get("feedback", "") or ""
+
+    #     # Record a compact attempt snapshot
+    #     attempt = {
+    #         "round_idx": round_idx,
+    #         "solver_output": solver_output,
+    #         "solver_full_output": solver_full_output,
+    #         "verifier_results": verifier_results,
+    #         "feedback": feedback,
+    #         "passed_tests": verifier_results.get("passed_tests", observation.get("passed_tests", 0)),
+    #         "total_tests": verifier_results.get("total_tests", observation.get("total_tests", 0)),
+    #         "solved": bool(observation.get("solved", False)),
+    #     }
+
+    #     if round_idx < len(self._attempt_history):
+    #         self._attempt_history[round_idx] = attempt
+    #     else:
+    #         self._attempt_history.append(attempt)
+
+    #     if round_idx == 0:
+    #         self._problem_summary = problem or self._problem_summary
+
+    #     # Keep memory bounded (drop oldest if huge)
+    #     if len(self._attempt_history) > 16:  # arbitrary safety cap
+    #         self._attempt_history = self._attempt_history[-16:]
 
     def _format_observation(self, observation: Dict[str, Any]) -> str:
         """
-        Builds a feedback prompt that asks for both feedback and an updated summary.
-          {"round_idx", "problem", "feedback", "solver_output", "verifier_results"}
+        Stateless view of the CURRENT problem state.
+        If use_memory=True, includes a compact running summary (not raw history).
         """
-        problem = observation["problem"]
-        round_idx = observation["round_idx"]
-        if self.use_solver_cot:
-            last_solver_output = observation["solver_full_output"]
-        else:
-            last_solver_output = observation["solver_output"]
-        last_verifier_results = _format_verifier_results(observation["verifier_results"])
+        problem = observation.get("problem", "") or ""
+        round_idx = int(observation.get("round_idx", 0))
+
+        last_solver_output = observation.get(
+            "solver_full_output" if self.use_solver_cot else "solver_output",
+            ""
+        ) or ""
+
+        last_verifier_results = _format_verifier_results(
+            observation.get("verifier_results", {}) or {}
+        )
+
+        last_feedback = observation.get("feedback", "") or ""
 
         if not self.use_memory:
             parts = [
-                f"Analyze a solver's previous attempt at a code problem and its unit test results. Provide ONLY feedback and analysis on how the solver can correct their solution. Absolutely DO NOT provide any code, pseudocode, or code-like snippets.",
+                "Analyze a solver's previous attempt at a code problem and its unit test results. Provide ONLY feedback and analysis; DO NOT provide code, pseudocode, or code-like snippets.",
                 f"\nProblem:\n{problem}",
                 f"\nRound {round_idx}:",
-                f"\n**Latest Attempt:**\n{last_solver_output}",
+                f"\n**Latest Attempt (high-level):**\n{_truncate(last_solver_output, 2000)}",
                 f"\n**Latest Test Results:**\n{last_verifier_results}",
-                f"\n**Your Response Should Include ONLY:**",
-                f"- Clear explanation of mistakes or misunderstandings.",
-                f"- Guidance on what needs to change conceptually.", 
-                f"- High-level reasoning about why the solution failed and what to improve.",
+                "\n**Your Response Should Include ONLY:**",
+                "- Clear explanation of mistakes or misunderstandings.",
+                "- Guidance on what needs to change conceptually.",
+                "- High-level reasoning about why the solution failed and what to improve.",
             ]
         else:
-            # Include current summary and ask for updated summary + feedback
-            current_summary_text = self._current_summary if self._current_summary else "No previous summary available."
+            # current_summary_text = self._current_summary or "No previous summary available."
+            # Bound the summary injected into the prompt
+            # current_summary_text = _truncate(current_summary_text, self._memory_max_chars)
+
             parts = [
-                "You are a Context Manager that provides both feedback and maintains a structured running summary.",
-                "Analyze a solver's previous attempt at a code problem and its unit test results. Provide ONLY feedback and analysis — absolutely DO NOT provide any code, pseudocode, or code-like snippets.",
-
+                "Analyze a solver's previous attempt at a code problem and its unit test results. Provide ONLY feedback and analysis; DO NOT provide code, pseudocode, or code-like snippets.",
                 f"\nProblem:\n{problem}",
-
                 f"\nRound {round_idx}:",
-
-                f"\n**Current Summary (running log of all attempts so far):**\n{current_summary_text}",
-
-                f"\n**Latest Attempt:**\n{last_solver_output}",
-
+                f"\n**Latest Feedback (running log, no code):**\n{last_feedback}",
+                f"\n**Latest Attempt (high-level):**\n{_truncate(last_solver_output, 2000)}",
                 f"\n**Latest Test Results:**\n{last_verifier_results}",
-
-                "\n**Your Response MUST Include ONLY:**",
-                "1. **Summary**: Update the running memory of the solver's attempts by adding a new entry for this round. Each entry should include:",
-                "   - Attempt number",
-                "   - What the solver tried (at a high level, no code)",
-                "   - Outcome of the attempt (errors fixed or new issues)", 
-                "   - Any causal insight (e.g., 'fix resolved X but revealed Y').",
-                "   Keep the summary concise but cumulative, so it reflects the progression of all attempts so far.",
-                "2. **Feedback**: Provide specific, actionable feedback on how the solver can improve, without writing or suggesting code.",
-                "3. **Analysis**: Identify patterns or root causes across all attempts so far (e.g., recurring mistakes, signs of progress, shifts in error type).",
-
-                "\n**Format your response with clear sections:**",
-                "## Summary\n[Updated running summary including this attempt — no code]",
-                "## Analysis\n[Pattern analysis and root cause identification — no code]", 
-                "## Feedback\n[Specific, actionable guidance for the solver — no code]",
+                "\n**Your Response Should Include ONLY:**",
+                "- Clear explanation of mistakes or misunderstandings.",
+                "- Guidance on what needs to change conceptually.",
+                "- High-level reasoning about why the solution failed and what to improve.",
             ]
 
-        obs = "\n\n".join([p for p in parts if p])
-        return obs
+        return "\n\n".join([p for p in parts if p])
+
+    # ---------- Introspection ----------
 
     @property
     def chat_completions(self) -> List[Dict[str, str]]:
@@ -282,7 +298,6 @@ class ContextManagerAgent(BaseAgent):
         if not self._trajectory.steps:
             return None
         return self._trajectory.steps[-1]
-
 
 if __name__ == "__main__":
     import argparse

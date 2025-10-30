@@ -234,7 +234,7 @@ class ContextManagerEnv(MultiTurnEnvironment):
         if ("base_url" not in solver_remote) and ("base_urls" not in solver_remote):
             solver_remote["base_url"] = "http://localhost:12345/v1"
         if "model" not in solver_remote:
-            solver_remote["model"] = "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B"
+            solver_remote["model"] = "agentica-org/DeepCoder-1.5B-Preview"
 
         return ContextManagerEnv(
             task=task,

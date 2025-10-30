@@ -135,7 +135,17 @@ class AgentExecutionEngine:
             NotImplementedError: If the engine type is not supported
         """
         # print("PROMPT: ", prompt)
+        kwargs.setdefault("logprobs", True)
+        kwargs.setdefault("top_logprobs", 1)
+        
         if self.engine_name == "openai":
+            lp = kwargs.get("logprobs", None)
+            if isinstance(lp, bool):
+                kwargs["logprobs"] = 1 if lp else None  # int or None
+            # not valid for Completions requests; drop it if present
+            kwargs.pop("top_logprobs", None)
+            # don't send Nones down to the SDK
+            kwargs = {k: v for k, v in kwargs.items() if v is not None}
             return await self._get_openai_async(prompt, application_id, **kwargs)
         elif self.engine_name == "verl":
             return await self._get_verl_async(prompt, application_id, **kwargs)
@@ -164,25 +174,57 @@ class AgentExecutionEngine:
         if "max_tokens" in kwargs:
             batch.meta_info["max_tokens"] = kwargs["max_tokens"]
 
+        # ask the router to return logprobs for the rollout policy if it can
+        batch.meta_info.setdefault("recompute_log_prob", True)
+        batch.meta_info.setdefault("return_logprob", True)
+
         output = await self.router.generate_sequences(batch, application_id=application_id, **kwargs)
 
-        attn = output.batch["attention_mask"][0, self.max_prompt_length :]
+        # Attention & tokens over the response window (after max_prompt_length)
+        attn = output.batch["attention_mask"][0, self.max_prompt_length:]
         tokens = output.batch["responses"][0]
 
-        # Find last index where attention == 1
+        # Find last index where attention == 1 (end of response)
         non_pad_indices = (attn == 1).nonzero(as_tuple=True)[0]
         if len(non_pad_indices) == 0:
             trimmed = tokens[:0]  # empty
+            resp_len = 0
         else:
             last_valid_idx = non_pad_indices[-1].item()
             trimmed = tokens[: last_valid_idx + 1]  # include the last valid token
+            resp_len = last_valid_idx + 1
 
+        # Decode response (preserve internal specials; strip pad/eos from text like your original)
         response = self.tokenizer.decode(trimmed, skip_special_tokens=False)
+        pad_token = getattr(self.tokenizer, "pad_token", "")
+        eos_token = getattr(self.tokenizer, "eos_token", "")
+        if pad_token:
+            response = response.replace(pad_token, "")
+        if eos_token:
+            response = response.replace(eos_token, "")
 
-        pad_token = self.tokenizer.pad_token
-        eos_token = self.tokenizer.eos_token
-        response = response.replace(pad_token, "").replace(eos_token, "")
-        return response
+        # --- rollout logprobs (θ_vllm) aligned to response tokens ---
+        response_logprobs = []
+        lp_tensor = None
+
+        # Prefer native rollout key if present; fall back to legacy if router names it differently
+        if "rollout_log_probs" in output.batch:
+            lp_tensor = output.batch["rollout_log_probs"][0]  # shape: [prompt+resp] or [resp]
+        elif "old_log_probs" in output.batch:
+            # Some backends still use this key; treat as rollout logprobs at collection time
+            lp_tensor = output.batch["old_log_probs"][0]
+
+        if lp_tensor is not None:
+            # If the tensor is full-length (prompt + response), slice the response region.
+            if lp_tensor.shape[0] == output.batch["attention_mask"].shape[1]:
+                lp_resp = lp_tensor[self.max_prompt_length : self.max_prompt_length + resp_len]
+            else:
+                # Already response-only; just trim/pad to resp_len
+                lp_resp = lp_tensor[:resp_len]
+            response_logprobs = lp_resp.detach().cpu().tolist()
+
+        return {"text": response, "response_logprobs": response_logprobs}
+
 
     async def _get_openai_async(self, prompt, _, **kwargs):
         """
@@ -224,15 +266,28 @@ class AgentExecutionEngine:
             prompt_text = self.chat_parser.parse(prompt, add_generation_prompt=True, is_first_msg=True)
 
         response = await get_response(prompt_text)
+        # if isinstance(response, Completion):
+        #     response = response.choices[0].text
+        # If SDK typed object:
         if isinstance(response, Completion):
-            response = response.choices[0].text
+            ch = response.choices[0]
+            text = ch.text
+            lp = getattr(ch, "logprobs", None)
+
+            response_logprobs = []
+            if lp and getattr(lp, "token_logprobs", None):
+                # For Completions, token_logprobs align to the completion tokens directly (echo=False)
+                response_logprobs = list(lp.token_logprobs)
+
+            if kwargs.get("return_logprobs", True):
+                return {"text": text, "response_logprobs": response_logprobs}
+            return text
         return response
 
     async def run_agent_trajectory_async(self, idx, application_id, seed=0, mode="Text", **kwargs):
         """Run a single agent's trajectory asynchronously"""
         agent = self.agents[idx]
         env = self.envs[idx]
-        # env_id = env.env_id
 
         termination_reason = None
         prompt_token_len = 0
@@ -240,6 +295,7 @@ class AgentExecutionEngine:
         response_token_len = 0
         response_tokens = []
         response_masks = []
+        response_logprobs_all = []  # <-- collect per-token logprobs aligned with response_tokens
         total_time = 0.0
         reward_time = None
         llm_time = 0.0
@@ -263,26 +319,33 @@ class AgentExecutionEngine:
             done=False,
             info=info,
         )
-        
+    
         messages = agent.chat_completions
-        prompt_tokens, _ = convert_messages_to_tokens_and_masks(messages, tokenizer=self.tokenizer, parser=self.chat_parser, contains_first_msg=True, contains_generation_msg=True)
+        prompt_tokens, _ = convert_messages_to_tokens_and_masks(
+            messages,
+            tokenizer=self.tokenizer,
+            parser=self.chat_parser,
+            contains_first_msg=True,
+            contains_generation_msg=True,
+        )
         prompt_token_len = len(prompt_tokens)
-        # Note, this should never happen!
         if prompt_token_len > self.max_prompt_length:
             agent.reset()
-            raise Exception(f"Trajectory {idx}: initial prompt length {prompt_token_len} already exceeded max_prompt_length {self.max_prompt_length}, retrying")
+            raise Exception(
+                f"Trajectory {idx}: initial prompt length {prompt_token_len} already exceeded "
+                f"max_prompt_length {self.max_prompt_length}, retrying"
+            )
 
         for step_idx in range(self.max_steps):
-            # Get action from agent
+            # Build the prompt/messages for this step
             prompt_messages = agent.chat_completions.copy()
-            # Max remaining tokens left for the response
-            # For enforced max prompt at each step, no need to deduct here
+
+            # Decide how many tokens we can still emit
             if not self.enforce_max_prompt_length:
                 max_tokens = self.max_response_length - response_token_len
             else:
                 max_tokens = self.max_response_length
-
-                # since max prompt is enforced, we filter out too long prompts.
+                # Enforce per-step prompt length if requested
                 prompt_str = self.chat_parser.parse(prompt_messages, add_generation_prompt=True, is_first_msg=True)
                 prompt_len = len(self.tokenizer.encode(prompt_str, add_special_tokens=False))
                 if prompt_len > self.max_prompt_length:
@@ -291,29 +354,40 @@ class AgentExecutionEngine:
 
             kwargs["max_tokens"] = max_tokens
 
+            # === LLM call (unwrap {text, response_logprobs} if returned) ===
             start_time = time.time()
-            response = await self.get_model_response(prompt_messages, application_id, **kwargs)
+            model_out = await self.get_model_response(prompt_messages, application_id, **kwargs)
             delta_time = time.time() - start_time
             llm_time += delta_time
             total_time += delta_time
-            # Update steps
+
+            if isinstance(model_out, dict):
+                resp_text = model_out.get("text", "")
+                resp_lps = model_out.get("response_logprobs", None)  # list[float] aligned to the assistant completion tokens
+            else:
+                resp_text = model_out
+                resp_lps = None
+
+            # Record step prompt/response text (for Step mode / debugging)
             prompt_response_pair = {
                 "prompt": self.chat_parser.parse(prompt_messages, add_generation_prompt=True, is_first_msg=True),
-                "response": response,
+                "response": resp_text,
             }
+            # carry per-step rollout logprobs (aligned/padded later in _transform_agent_steps)
+            if resp_lps is not None:
+                # ensure JSON-serializable
+                prompt_response_pair["response_logprobs"] = [float(x) for x in resp_lps]
             episode_steps.append(prompt_response_pair)
 
-            # Update agent with model response
-            action: Action = agent.update_from_model(response)
+            # === Update agent with the model response ===
+            action: Action = agent.update_from_model(resp_text)
             action = action.action
-            
-            # Extract thinking from response if present
+
+            # Optional: extract think
             thought = ""
-            if "</think>" in response:
+            if "</think>" in resp_text:
                 try:
-                    # Get everything before </think>
-                    think_text = response.split("</think>")[0]
-                    # Strip <think> tag if it exists
+                    think_text = resp_text.split("</think>")[0]
                     if "<think>" in think_text:
                         thought = think_text.split("<think>")[1].strip()
                     else:
@@ -321,17 +395,22 @@ class AgentExecutionEngine:
                 except:
                     thought = ""
 
-            # Take step in environment using the executor
+            # === Step the environment ===
             start_time = time.time()
-
             try:
-                next_observation, reward, done, info = await asyncio.wait_for(loop.run_in_executor(self.executor, env.step, action), timeout=(self.trajectory_timeout - total_time))
+                next_observation, reward, done, info = await asyncio.wait_for(
+                    loop.run_in_executor(self.executor, env.step, action),
+                    timeout=(self.trajectory_timeout - total_time),
+                )
             except asyncio.TimeoutError:
                 termination_reason = "ENV_TIMEOUT"
                 if step_idx == 0:
-                    colorful_print(f"Warning: Trajectory {idx} completed due to: {termination_reason} before able to perform 1 complete action. This might cause unexpected behavior. Consider increasing trajectory timeout limit.\n", "red")
+                    colorful_print(
+                        f"Warning: Trajectory {idx} completed due to: {termination_reason} before able to perform "
+                        f"1 complete action. This might cause unexpected behavior. Consider increasing trajectory timeout limit.\n",
+                        "red",
+                    )
                 reward = 0
-
                 cur_step = agent.get_current_state()
                 done = True
                 cur_step.done = done
@@ -343,27 +422,25 @@ class AgentExecutionEngine:
             info["max_steps"] = self.max_steps
             info["cur_tokens"] = response_token_len
 
-            # Update agent internal state.
+            # Update agent internal state from env
             agent.update_from_env(
                 observation=next_observation,
                 reward=reward,
                 done=done,
                 info=info,
             )
-
             cur_step = agent.get_current_state()
             cur_step.reward = reward
             cur_step.done = done
             cur_step.info.update(info)
-            
-            # Add thought field to the step
+
+            # Attach thought if available
             if hasattr(cur_step, 'thought'):
                 cur_step.thought = thought
             else:
-                # If thought attribute doesn't exist, add it dynamically
                 setattr(cur_step, 'thought', thought)
-            
-            # Update step extras with solver information from the observation
+
+            # === Optional extras copied from observation ===
             if hasattr(agent, '_current_obs') and isinstance(agent._current_obs, dict):
                 # find the last agent chat completion with "role" == "user"
                 last_user_msg = None
@@ -371,63 +448,106 @@ class AgentExecutionEngine:
                     if msg["role"] == "user":
                         last_user_msg = msg
                         break
-                context_manager_prompt = last_user_msg
-                # print("Updating step extras for idx", idx)
                 if not hasattr(cur_step, 'extras') or cur_step.extras is None:
                     cur_step.extras = {}
+
+                obs_solver_prompt = agent._current_obs.get("solver_prompt", "")
+                obs_solver_full_output = agent._current_obs.get("solver_full_output", "")
+                obs_solver_code = agent._current_obs.get("solver_output", "")
+                obs_verifier_results = agent._current_obs.get("verifier_results", "")
+                obs_passed_tests = agent._current_obs.get("passed_tests", 0)
+                obs_total_tests = agent._current_obs.get("total_tests", 0)
+                obs_solved = agent._current_obs.get("solved", False)
+
                 cur_step.extras.update({
-                    "solver_prompt": agent._current_obs.get("solver_prompt", ""),
-                    "solver_full_output": agent._current_obs.get("solver_full_output", ""),
-                    "solver_code": agent._current_obs.get("solver_output", ""),
-                    "verifier_results": agent._current_obs.get("verifier_results", ""),
-                    "passed_tests": agent._current_obs.get("passed_tests", 0),
-                    "total_tests": agent._current_obs.get("total_tests", 0),
-                    "solved": agent._current_obs.get("solved", False),
-                    "context_manager_prompt": self.chat_parser.parse([last_user_msg], add_generation_prompt=True, is_first_msg=True),
+                    "solver_prompt": obs_solver_prompt,
+                    "solver_full_output": obs_solver_full_output,
+                    "solver_code": obs_solver_code,
+                    "verifier_results": obs_verifier_results,
+                    "passed_tests": obs_passed_tests,
+                    "total_tests": obs_total_tests,
+                    "solved": obs_solved,
+                    "context_manager_prompt": self.chat_parser.parse([last_user_msg], add_generation_prompt=True, is_first_msg=True) if last_user_msg else "",
                 })
 
+            # === Tokenize the latest assistant + env/user messages ===
             chat_completions_messages = agent.chat_completions
             assistant_message, env_messages = get_recent_assistant_user_messages(chat_completions_messages)
 
-            # Check and convert to tokens if necessary
-            assert assistant_message is not None or mode != "Token", "Assistant messages is none when accumulating token trajectories which should be conversations. This should not happen."
-            assert env_messages is not None or mode != "Token", "Environment messages is none when accumulating token trajectories which should be conversations. This should not happen."
+            assert assistant_message is not None or mode != "Token", \
+                "Assistant messages is none when accumulating token trajectories which should be conversations."
+            assert env_messages is not None or mode != "Token", \
+                "Environment messages is none when accumulating token trajectories which should be conversations."
+
             assistant_msg_tokens, assistant_msg_masks = [], []
             env_msg_tokens, env_msg_masks = [], []
             if assistant_message:
-                assistant_msg_tokens, assistant_msg_masks = convert_messages_to_tokens_and_masks([assistant_message], tokenizer=self.tokenizer, parser=self.chat_parser, contains_first_msg=False, contains_generation_msg=False)
+                assistant_msg_tokens, assistant_msg_masks = convert_messages_to_tokens_and_masks(
+                    [assistant_message],
+                    tokenizer=self.tokenizer,
+                    parser=self.chat_parser,
+                    contains_first_msg=False,
+                    contains_generation_msg=False,
+                )
             if env_messages:
-                env_msg_tokens, env_msg_masks = convert_messages_to_tokens_and_masks(env_messages, tokenizer=self.tokenizer, parser=self.chat_parser, contains_first_msg=False, contains_generation_msg=True)
+                env_msg_tokens, env_msg_masks = convert_messages_to_tokens_and_masks(
+                    env_messages,
+                    tokenizer=self.tokenizer,
+                    parser=self.chat_parser,
+                    contains_first_msg=False,
+                    contains_generation_msg=True,
+                )
 
-            # Update repsonse token length
-            response_token_len += len(assistant_msg_tokens) + len(env_msg_tokens)
-            # Reached maximum number of tokens for the trajectory
-            if not self.enforce_max_prompt_length and response_token_len >= self.max_response_length:
-                # Truncation length
-                truncation_length = self.max_response_length - response_token_len
-                # Truncate the response and masks
-                if truncation_length < 0:
-                    truncated_response_tokens = (assistant_msg_tokens + env_msg_tokens)[:truncation_length]
-                    truncated_response_masks = (assistant_msg_masks + env_msg_masks)[:truncation_length]
+            # === Update total response token count (assistant + env) ===
+            step_assist_len = len(assistant_msg_tokens)
+            step_env_len = len(env_msg_tokens)
+            response_token_len += step_assist_len + step_env_len
+
+            # Build aligned logprobs for assistant tokens; zeros for env tokens
+            if resp_lps is None:
+                assist_lps = [0.0] * step_assist_len
+            else:
+                # pad/trim to match assistant tokens
+                if len(resp_lps) > step_assist_len:
+                    assist_lps = resp_lps[:step_assist_len]
+                elif len(resp_lps) < step_assist_len:
+                    assist_lps = resp_lps + [0.0] * (step_assist_len - len(resp_lps))
                 else:
-                    # Edge case where the response is exactly the max response length.
-                    truncated_response_tokens = assistant_msg_tokens + env_msg_tokens
-                    truncated_response_masks = assistant_msg_masks + env_msg_masks
-                # Update token collections
-                response_tokens.extend(truncated_response_tokens)
-                response_masks.extend(truncated_response_masks)
+                    assist_lps = resp_lps
+            combined_step_lps = assist_lps + [0.0] * step_env_len
+
+            # === If we've exceeded max_response_length, truncate tokens/masks/logprobs consistently ===
+            if not self.enforce_max_prompt_length and response_token_len >= self.max_response_length:
+                truncation_length = self.max_response_length - response_token_len
+                # Build combined step lists (assistant + env) and truncate identically
+                combined_tokens = (assistant_msg_tokens + env_msg_tokens)
+                combined_masks  = (assistant_msg_masks + env_msg_masks)
+
+                if truncation_length < 0:
+                    truncated_tokens = combined_tokens[:truncation_length]
+                    truncated_masks  = combined_masks[:truncation_length]
+                    truncated_lps    = combined_step_lps[:truncation_length]
+                else:
+                    truncated_tokens = combined_tokens
+                    truncated_masks  = combined_masks
+                    truncated_lps    = combined_step_lps
+
+                response_tokens.extend(truncated_tokens)
+                response_masks.extend(truncated_masks)
+                response_logprobs_all.extend(truncated_lps)
 
                 cur_step = agent.get_current_state()
-                if response_token_len - len(env_msg_tokens) > self.max_response_length:
+                if response_token_len - step_env_len > self.max_response_length:
                     cur_step.reward = 0.0
                 cur_step.done = True
                 termination_reason = "TRUNCATION"
-                # handle returning
                 break
 
-            # Update the token version of trajectory
+            # === Normal (non-truncated) append ===
             response_tokens.extend(assistant_msg_tokens)
             response_masks.extend(assistant_msg_masks)
+            response_logprobs_all.extend(assist_lps)
+
             observation = next_observation
 
             if total_time >= self.trajectory_timeout:
@@ -437,37 +557,42 @@ class AgentExecutionEngine:
                 cur_step.done = done
                 break
 
-            # Check if episode is done
             if done:
                 termination_reason = "ENV_DONE"
+                # Still append env messages for visibility/faithful transcript (with zero logprobs)
+                response_tokens.extend(env_msg_tokens)
+                response_masks.extend(env_msg_masks)
+                response_logprobs_all.extend([0.0] * step_env_len)
                 break
 
+            # Not done: append env messages as part of the response stream
             response_tokens.extend(env_msg_tokens)
             response_masks.extend(env_msg_masks)
+            response_logprobs_all.extend([0.0] * step_env_len)
 
             if step_idx == self.max_steps - 1:
                 termination_reason = "MAX_STEPS"
 
+        # Optionally mask overlong trajectories
         masked_out = False
         if self.overlong_filter:
-            if termination_reason == "TRUNCATION" or termination_reason == "MAX_STEPS" or termination_reason == "TIMEOUT":
-                # Mask out the entire response for overlong trajectories if the reward is 0.
+            if termination_reason in {"TRUNCATION", "MAX_STEPS", "TIMEOUT"}:
                 response_masks = [0] * len(response_masks)
                 masked_out = True
 
+        # Final reward if available
         if hasattr(env, "compute_final_reward") and not masked_out:
             cur_step = agent.get_current_state()
             start_time = time.time()
             reward = await loop.run_in_executor(self.executor, env.compute_final_reward)
             reward_time = time.time() - start_time
             cur_step.reward = reward
-        # Closing environment using the executor.
+
+        # Close env
         await loop.run_in_executor(self.executor, env.close)
+
         if termination_reason:
-            if reward > 0:
-                color = "green"
-            else:
-                color = "yellow"
+            color = "green" if reward > 0 else "yellow"
             colorful_print(
                 f"Trajectory {idx} completed due to: {termination_reason}. Reward is {reward}. \n",
                 color,
@@ -476,30 +601,29 @@ class AgentExecutionEngine:
                 colorful_print(f"Trajectory {idx} is masked out due to overlong filter.", "red")
 
         trajectory: Trajectory = agent.trajectory
-        # Aggregate final trajectory statistics
         compute_trajectory_reward(trajectory)
         compute_mc_return(trajectory, gamma=self.gamma)
 
         if mode == "Text":
             return trajectory
         elif mode == "Token":
+            # Sanity: lengths must match
+            assert len(response_tokens) == len(response_masks) == len(response_logprobs_all), \
+                f"Token/mask/logprob length mismatch: {len(response_tokens)} vs {len(response_masks)} vs {len(response_logprobs_all)}"
+
             token_result = {
                 "prompt_tokens": torch.tensor(prompt_tokens, dtype=torch.long),
                 "response_tokens": torch.tensor(response_tokens, dtype=torch.long),
                 "response_masks": torch.tensor(response_masks, dtype=torch.long),
+                "response_logprobs": torch.tensor(response_logprobs_all, dtype=torch.float32),  # <-- NEW
                 "trajectory_reward": trajectory.reward,
                 "idx": env.idx,
                 "chat_completions": agent.chat_completions,
                 "metrics": {
-                    # Total number of steps taken in the trajectory
                     "steps": len(trajectory.steps),
-                    # Time to calculate reward
                     "reward_time": reward_time,
-                    # Total time spent in environment execution (env.step)
                     "env_time": env_time,
-                    # Time to calculate response tokens
                     "llm_time": llm_time,
-                    # Total time spent in the trajectory
                     "total_time": total_time,
                 },
             }

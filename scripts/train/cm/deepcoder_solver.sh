@@ -3,13 +3,14 @@
 #SBATCH --account=marlowe-m000123
 #SBATCH --time=12:00:00
 #SBATCH --nodes=1
-#SBATCH --gres=gpu:4
-#SBATCH --mem=256GB
-#SBATCH --cpus-per-task=64
+#SBATCH --gres=gpu:2
+#SBATCH --mem=128GB
+#SBATCH --cpus-per-task=32
 #SBATCH --job-name="deepcoder_1.5b_server"
 #SBATCH --output=deepcoder_1.5b_server.log
 #SBATCH --mail-type=END,FAIL
 #SBATCH --mail-user=cchoi1@stanford.edu
+#SBATCH --exclude=n26
 
 module load slurm
 module load nvhpc
@@ -33,11 +34,11 @@ export TOKENIZERS_PARALLELISM=false
 MODEL="agentica-org/DeepCoder-1.5B-Preview"
 PORT=12345
 HOST="0.0.0.0"   # listen on all NICs
-NUM_GPUS=4
+NUM_GPUS=2
 
 RUN_DIR=/scratch/m000123/context_manager_caroline/rllm/runs/$(date +%m-%d-%H-%M)
 mkdir -p "$RUN_DIR"
-LOG="$RUN_DIR/sglang_server.log"
+LOG="$RUN_DIR/sglang_server_memory.log"
 
 # Advertise the endpoint for clients (SGLang serves a REST API; OpenAPI docs usually at /docs)
 SERVER_HOST=$(hostname -f)   # e.g., n02.marlowe.stanford.edu
@@ -45,7 +46,7 @@ ENDPOINT_FILE=/scratch/m000123/context_manager_caroline/sglang_endpoint.txt
 echo "http://${SERVER_HOST}:${PORT}" | tee "$ENDPOINT_FILE"
 
 # Launch SGLang server
-export CUDA_VISIBLE_DEVICES=0,1,2,3
+export CUDA_VISIBLE_DEVICES=0,1
 python -m sglang.launch_server \
   --model-path "$MODEL" \
   --dp-size "$NUM_GPUS" \
@@ -67,4 +68,3 @@ for i in {1..30}; do
 done
 
 wait "$SERVER_PID"
-

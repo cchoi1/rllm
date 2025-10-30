@@ -1,14 +1,52 @@
 import json
 import re
+from typing import List
 
 import gradio as gr
 import torch
 from fire import Fire
 
 
-def main(trajectory_file: str = "./trajectories/deepcoder_multiturn_trajectories_20250904_104041.pt", server_port: int = 23457):
+def print_trajectory_completion_stats(trajectories: List, step_counts: List[int] = [1, 2, 4]):
+    """
+    Print the number of trajectories successfully completed within specified step counts.
+    
+    Args:
+        trajectories: List of trajectory objects
+        step_counts: List of step counts to check (default: [1, 2, 4])
+    """
+    print(f"\n📊 Trajectory Completion Statistics")
+    print(f"{'='*50}")
+    
+    total_trajectories = len(trajectories)
+    print(f"Total trajectories: {total_trajectories}")
+    
+    for step_count in step_counts:
+        completed_count = 0
+        for traj in trajectories:
+            # Check if trajectory is completed successfully within step limit
+            if (len(traj.steps) > 0 and 
+                len(traj.steps) <= step_count and 
+                getattr(traj.steps[-1], 'done', False) and
+                float(traj.reward) > 0.0):  # Only count as successful if reward > 0
+                completed_count += 1
+        
+        percentage = (completed_count / total_trajectories * 100) if total_trajectories > 0 else 0
+        print(f"Completed within {step_count} step{'s' if step_count != 1 else ''}: {completed_count}/{total_trajectories} ({percentage:.1f}%)")
+    
+    print(f"{'='*50}\n")
+
+
+def main(trajectory_file: str = "./trajectories/deepcoder_multiturn_pass@1_trajectories_10_20250925_102905.pt", 
+         server_port: int = 23457, 
+         step_counts: List[int] = [1, 2, 4],
+         print_stats: bool = True):
     trajs_data = torch.load(trajectory_file, weights_only=False)
     all_trajs = list(filter(lambda x: hasattr(x, "steps") and len(x.steps) > 0, trajs_data))
+    
+    # Print trajectory completion statistics if requested
+    if print_stats:
+        print_trajectory_completion_stats(all_trajs, step_counts)
 
     def filter_trajectories_by_reward(filter_option: str):
         """Filter trajectories based on reward"""
@@ -383,9 +421,16 @@ def main(trajectory_file: str = "./trajectories/deepcoder_multiturn_trajectories
         solver_results_text = empty_content
         context_manager_prompt_text = empty_content
         
+        print(f"DEBUG - Step has extras: {hasattr(step, 'extras')}")
+        if hasattr(step, 'extras'):
+            print(f"DEBUG - Step extras type: {type(step.extras)}")
+            print(f"DEBUG - Step extras value: {step.extras}")
+        
         if hasattr(step, 'extras') and isinstance(step.extras, dict):
             extras = step.extras
+            print(f"DEBUG - Step extras keys: {list(extras.keys())}")
             solver_prompt = extras.get("solver_prompt", "")
+            print(f"DEBUG - Solver prompt value: '{solver_prompt}' (length: {len(solver_prompt) if solver_prompt else 0})")
             solver_code = extras.get("solver_code", "")
             solver_full_output = extras.get("solver_full_output", "")
             verifier_results = extras.get("verifier_results", "")
@@ -396,7 +441,10 @@ def main(trajectory_file: str = "./trajectories/deepcoder_multiturn_trajectories
             
             if solver_prompt:
                 solver_prompt_text = f"**🤖 Solver Prompt:**\n```\n{solver_prompt}\n```"
-            
+                print(f"DEBUG - Solver prompt text created: {solver_prompt_text[-100:]}...")
+            else:
+                print("DEBUG - No solver prompt found, keeping empty content")
+            print(f"DEBUG - Final solver_prompt_text: {solver_prompt_text[-100:] if solver_prompt_text != empty_content else 'EMPTY_CONTENT'}...")
             if solver_code:
                 # Clean any thinking tokens from solver code
                 cleaned_code = re.sub(r'<think>.*?</think>', '', str(solver_code), flags=re.DOTALL)
