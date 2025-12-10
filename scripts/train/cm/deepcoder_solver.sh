@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH --partition=preempt
-#SBATCH --account=marlowe-m000123
-#SBATCH --time=12:00:00
+#SBATCH --partition=batch
+#SBATCH --account=marlowe-m000123-pm04
+#SBATCH --time=48:00:00
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:2
 #SBATCH --mem=128GB

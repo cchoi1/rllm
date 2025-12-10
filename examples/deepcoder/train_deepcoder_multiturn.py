@@ -1,5 +1,39 @@
+import asyncio
+import multiprocessing as mp, asyncio
+try:
+    mp.set_start_method("spawn", force=True)
+except RuntimeError:
+    pass
+asyncio.set_event_loop_policy(asyncio.DefaultEventLoopPolicy())
+
 import hydra
 import os
+os.environ["VLLM_USE_V1"] = "1"
+os.environ["VLLM_ALLOW_LONG_MAX_MODEL_LEN"] = "1"
+os.environ["VLLM_ENGINE_ITERATION_TIMEOUT_S"] = "1000000000"
+
+# ───── NEW: wandb rewind patch ─────
+import wandb
+
+_orig_init = wandb.init
+
+def _patched_init(*args, **kwargs):
+    """
+    If WANDB_RUN_ID and WANDB_REWIND_STEP are set, force wandb to
+    rewind/truncate to that step before rllm starts logging.
+    """
+    run_id = os.environ.get("WANDB_RUN_ID")
+    rewind_step = os.environ.get("WANDB_REWIND_STEP")
+    if run_id and rewind_step:
+        # this is the SDK way to truncate steps > rewind_step
+        kwargs["resume_from"] = f"{run_id}?_step={rewind_step}"
+        print(f"Rewinding to step {rewind_step} for run {run_id}")
+    # you can still pass normal WANDB_RESUME etc. via env if rllm sets them
+    return _orig_init(*args, **kwargs)
+
+wandb.init = _patched_init
+# ─── end patch ───
+
 import time
 from omegaconf import OmegaConf
 
@@ -13,7 +47,7 @@ from rllm.trainer.agent_trainer import AgentTrainer
 def register_deepcoder_chunked_dataset():
     """Register the chunked DeepCoder dataset for training."""
     
-    # Path to the chunked DeepCoder dataset in rllm/data/datasets/
+    # Path to the chunked DeepCoder dataset
     deepcoder_chunks_dir = "/scratch/m000123/context_manager_caroline/datasets/deepcoder_verl_chunks"
     
     if not os.path.exists(deepcoder_chunks_dir):
@@ -57,23 +91,17 @@ def format_time(seconds):
         return f"{secs}s"
 
 
-@hydra.main(config_path="pkg://rllm.trainer.config", config_name="ppo_trainer", version_base=None)
+@hydra.main(config_path="pkg://rllm.trainer.config", config_name="agent_ppo_trainer", version_base=None)
 def main(config):
+
     # Start timing
     start_time = time.time()
     print(f"Starting training at: {time.strftime('%Y-%m-%d %H:%M:%S')}")
     
     # Register chunked DeepCoder dataset
-    train_dataset, test_dataset = register_deepcoder_chunked_dataset()
-    # train_dataset = DatasetRegistry.load_dataset("lcb", "train")
-    # test_dataset = DatasetRegistry.load_dataset("lcb", "test")
-
-    print("TRAIN DS:", type(train_dataset), getattr(train_dataset, "name", None), "len?", getattr(train_dataset, "__len__", lambda: "NA")())
-    print("VAL   DS:", type(test_dataset), getattr(test_dataset, "name", None), "len?", getattr(test_dataset, "__len__", lambda: "NA")())
-
-    # Optional: if your dataset object has .files/.paths
-    print("Train files sample:", getattr(train_dataset, "files", None) or getattr(train_dataset, "paths", None))
-
+    train_dataset, _ = register_deepcoder_chunked_dataset()
+    test_dataset = DatasetRegistry.load_dataset("lcb", "test")
+    
     if train_dataset is None:
         print("Failed to register chunked dataset. Exiting.")
         return

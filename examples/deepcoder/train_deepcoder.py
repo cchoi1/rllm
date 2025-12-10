@@ -13,13 +13,7 @@ def register_deepcoder_chunked_dataset():
     """Register the chunked DeepCoder dataset for training."""
     
     # Path to the chunked DeepCoder dataset
-    deepcoder_chunks_dir = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),  # Go up to rllm root
-        "rllm", 
-        "data", 
-        "datasets", 
-        "deepcoder_verl_chunks"
-    )
+    deepcoder_chunks_dir = "/scratch/m000123/context_manager_caroline/datasets/deepcoder_verl_chunks"
     
     if not os.path.exists(deepcoder_chunks_dir):
         print(f"DeepCoder chunks directory not found: {deepcoder_chunks_dir}")
@@ -62,7 +56,7 @@ def format_time(seconds):
         return f"{secs}s"
 
 
-@hydra.main(config_path="pkg://rllm.trainer.config", config_name="ppo_trainer", version_base=None)
+@hydra.main(config_path="pkg://rllm.trainer.config", config_name="agent_ppo_trainer", version_base=None)
 def main(config):
     # Start timing
     start_time = time.time()

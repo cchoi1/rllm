@@ -10,5 +10,19 @@
   "deepcoder_chunked": {
     "train": "/scratch/m000123/context_manager_caroline/datasets/deepcoder_chunked/train.parquet",
     "test": "/scratch/m000123/context_manager_caroline/datasets/deepcoder_chunked/test.parquet"
+  },
+  "countdown": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/countdown/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/countdown/test.parquet",
+    "stage2_train": "/scratch/m000123/context_manager_caroline/datasets/countdown/stage2_train.parquet",
+    "stage3_train": "/scratch/m000123/context_manager_caroline/datasets/countdown/stage3_train.parquet"
+  },
+  "word_ladder": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/word_ladder/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/word_ladder/test.parquet"
+  },
+  "arc-agi-1": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/arc-agi-1/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/arc-agi-1/test.parquet"
   }
 }

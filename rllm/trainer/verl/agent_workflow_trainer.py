@@ -51,6 +51,12 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
         self.workflow_class = workflow_class
         self.workflow_args = workflow_args or {}
 
+        # NEW: knobs from workflow_args
+        self.freeze_cm = bool(self.workflow_args.get("freeze_cm", False))
+        self.use_role_advnorm = bool(self.workflow_args.get("use_role_advnorm", False))
+        # optional: allow overriding which role name to treat as CM
+        self.cm_roles = self.workflow_args.get("cm_roles", ["context_manager"])
+
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
@@ -266,29 +272,29 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
                         old_log_prob.batch.pop("entropys")
                         batch = batch.union(old_log_prob)
 
-                        if "rollout_log_probs" in batch.batch.keys():
-                            # TODO: we may want to add diff of probs too.
-                            rollout_old_log_probs = batch.batch["rollout_log_probs"]
-                            actor_old_log_probs = batch.batch["old_log_probs"]
-                            attention_mask = batch.batch["attention_mask"]
-                            responses = batch.batch["responses"]
-                            response_length = responses.size(1)
-                            response_mask = attention_mask[:, -response_length:]
+                    if "rollout_log_probs" in batch.batch.keys():
+                        # TODO: we may want to add diff of probs too.
+                        rollout_old_log_probs = batch.batch["rollout_log_probs"]
+                        actor_old_log_probs = batch.batch["old_log_probs"]
+                        attention_mask = batch.batch["attention_mask"]
+                        responses = batch.batch["responses"]
+                        response_length = responses.size(1)
+                        response_mask = attention_mask[:, -response_length:]
 
-                            rollout_probs = torch.exp(rollout_old_log_probs)
-                            actor_probs = torch.exp(actor_old_log_probs)
-                            rollout_probs_diff = torch.abs(rollout_probs - actor_probs)
-                            rollout_probs_diff = torch.masked_select(rollout_probs_diff, response_mask.bool())
-                            rollout_probs_diff_max = torch.max(rollout_probs_diff)
-                            rollout_probs_diff_mean = torch.mean(rollout_probs_diff)
-                            rollout_probs_diff_std = torch.std(rollout_probs_diff)
-                            metrics.update(
-                                {
-                                    "training/rollout_probs_diff_max": rollout_probs_diff_max.detach().item(),
-                                    "training/rollout_probs_diff_mean": rollout_probs_diff_mean.detach().item(),
-                                    "training/rollout_probs_diff_std": rollout_probs_diff_std.detach().item(),
-                                }
-                            )
+                        rollout_probs = torch.exp(rollout_old_log_probs)
+                        actor_probs = torch.exp(actor_old_log_probs)
+                        rollout_probs_diff = torch.abs(rollout_probs - actor_probs)
+                        rollout_probs_diff = torch.masked_select(rollout_probs_diff, response_mask.bool())
+                        rollout_probs_diff_max = torch.max(rollout_probs_diff)
+                        rollout_probs_diff_mean = torch.mean(rollout_probs_diff)
+                        rollout_probs_diff_std = torch.std(rollout_probs_diff)
+                        metrics.update(
+                            {
+                                "training/rollout_probs_diff_max": rollout_probs_diff_max.detach().item(),
+                                "training/rollout_probs_diff_mean": rollout_probs_diff_mean.detach().item(),
+                                "training/rollout_probs_diff_std": rollout_probs_diff_std.detach().item(),
+                            }
+                        )
 
                     if self.use_reference_policy:
                         # compute reference log_prob
@@ -348,6 +354,20 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
                             # Merging the separated out steps using the advantage from last steps
                             self._stepwise_advantage_broadcast(batch, non_last_step_batch)
                             batch = DataProto.concat([batch, non_last_step_batch])
+                        
+                        # --- NEW: role-specific logic ---
+                        if "role" in batch.non_tensor_batch:
+                            if self.freeze_cm:
+                                # zero out CM advantages/returns so CM gives no gradient
+                                self._zero_out_role_advantages(
+                                    batch,
+                                    roles_to_zero=self.cm_roles,
+                                )
+
+                            if self.use_role_advnorm:
+                                # PAG-style: normalize per role
+                                self._normalize_advantages_by_role(batch)
+                        # --- end NEW ---
 
                     # remove invalid items filtered out due to compact filtering
                     is_valid = batch.non_tensor_batch["is_valid"]
@@ -674,7 +694,12 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
         response_loss_mask = tensor_batch.batch.get("response_mask")
 
         # Rewards aligned to response tokens
-        token_level_scores = tensor_batch.batch.get("step_rewards" if self.config.rllm.stepwise_advantage.enable and self.config.rllm.stepwise_advantage.mode == "per_step" else "traj_rewards")
+        token_level_scores = tensor_batch.batch.get(
+            "step_rewards"
+            if self.config.rllm.stepwise_advantage.enable
+            and self.config.rllm.stepwise_advantage.mode == "per_step"
+            else "traj_rewards"
+        )
 
         # Optional meta to print outcome
         is_correct = tensor_batch.non_tensor_batch.get("is_correct", None)
@@ -689,12 +714,20 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
             colorful_print("\n" + "=" * 60, fg="cyan", bold=True)
             # Header with ids
             if episode_ids is not None or trajectory_ids is not None:
-                colorful_print(f"Episode: {episode_ids[i] if episode_ids is not None else '?'}  | Traj: {trajectory_ids[i] if trajectory_ids is not None else '?'}", fg="cyan", bold=True)
+                colorful_print(
+                    f"Episode: {episode_ids[i] if episode_ids is not None else '?'}  | Traj: {trajectory_ids[i] if trajectory_ids is not None else '?'}",
+                    fg="cyan",
+                    bold=True,
+                )
 
             # Outcome line
             if is_correct is not None:
                 ok = bool(is_correct[i])
-                colorful_print(f"Outcome: {'✓ Correct' if ok else '✗ Incorrect'}", fg=("green" if ok else "red"), bold=True)
+                colorful_print(
+                    f"Outcome: {'✓ Correct' if ok else '✗ Incorrect'}",
+                    fg=("green" if ok else "red"),
+                    bold=True,
+                )
 
             if term_reasons is not None:
                 colorful_print(f"Termination: {term_reasons[i]}", fg="yellow")
@@ -715,10 +748,17 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
             prompt_valid_mask = prompt_attn_mask[i].bool()
             # Build one-line colored prompt (prompt is always masked-from-loss => white)
             prompt_parts = []
-            for tok_id, is_valid in zip(prompt_tokens.tolist(), prompt_valid_mask.tolist(), strict=False):
+            for tok_id, is_valid in zip(
+                prompt_tokens.tolist(), prompt_valid_mask.tolist(), strict=False
+            ):
                 if not is_valid:
                     continue
-                tok = self.tokenizer.decode([tok_id]).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+                tok = (
+                    self.tokenizer.decode([tok_id])
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\r")
+                    .replace("\t", "\\t")
+                )
                 prompt_parts.append(f"\x1b[37m{tok}\x1b[0m")  # white
             print("".join(prompt_parts))
 
@@ -739,28 +779,52 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
                 for j, is_valid in enumerate(resp_valid_mask.tolist()):
                     if not is_valid:
                         continue
-                    val = float(rewards[j].item()) if hasattr(rewards[j], "item") else float(rewards[j])
+                    val = (
+                        float(rewards[j].item())
+                        if hasattr(rewards[j], "item")
+                        else float(rewards[j])
+                    )
                     if abs(val) > 1e-9:
                         reward_idx = j
                         reward_value = val
 
             # Fallback: if no nonzero reward found, use the last valid response token
             if reward_idx is None:
-                valid_indices = [idx for idx, v in enumerate(resp_valid_mask.tolist()) if v]
+                valid_indices = [
+                    idx for idx, v in enumerate(resp_valid_mask.tolist()) if v
+                ]
                 if valid_indices:
                     reward_idx = valid_indices[-1]
                     if rewards is not None:
-                        val = float(rewards[reward_idx].item()) if hasattr(rewards[reward_idx], "item") else float(rewards[reward_idx])
+                        val = (
+                            float(rewards[reward_idx].item())
+                            if hasattr(rewards[reward_idx], "item")
+                            else float(rewards[reward_idx])
+                        )
                         reward_value = val
 
             # Colors: white for masked-from-loss; blue for contributes-to-loss; overlay background red/green if reward token
             response_parts = []
             for j, tok_id in enumerate(resp_tokens.tolist()):
-                if not bool(resp_valid_mask[j].item() if hasattr(resp_valid_mask[j], "item") else resp_valid_mask[j]):
+                is_valid = (
+                    bool(resp_valid_mask[j].item())
+                    if hasattr(resp_valid_mask[j], "item")
+                    else resp_valid_mask[j]
+                )
+                if not is_valid:
                     continue
-                tok = self.tokenizer.decode([tok_id]).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+                tok = (
+                    self.tokenizer.decode([tok_id])
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\r")
+                    .replace("\t", "\\t")
+                )
 
-                contributes = bool(loss_mask[j].item()) if hasattr(loss_mask[j], "item") else bool(loss_mask[j])
+                contributes = (
+                    bool(loss_mask[j].item())
+                    if hasattr(loss_mask[j], "item")
+                    else bool(loss_mask[j])
+                )
                 fg = "\x1b[34m" if contributes else "\x1b[37m"  # blue if in loss, else white
 
                 bg = ""
@@ -770,3 +834,96 @@ class AgentWorkflowPPOTrainer(RayPPOTrainer):
                 response_parts.append(f"{bg}{fg}{tok}\x1b[0m")
 
             print("".join(response_parts))
+
+    def _normalize_advantages_by_role(self, batch, adv_key: str = "advantages"):
+        """
+        Normalize advantages separately for each role (e.g. 'solver', 'cm').
+
+        Assumes:
+          - batch.non_tensor_batch["role"]: np.array of shape [num_steps]
+          - batch.batch[adv_key]: tensor [num_steps, T]
+          - batch.batch["response_mask"]: tensor [num_steps, T]
+        """
+        roles = batch.non_tensor_batch.get("role", None)
+        if roles is None:
+            return batch
+
+        advantages = batch.batch.get(adv_key, None)
+        if advantages is None:
+            return batch
+
+        response_mask = batch.batch.get("response_mask", None)
+        if response_mask is None:
+            response_mask = torch.ones_like(advantages, dtype=torch.bool)
+        else:
+            response_mask = response_mask.bool()
+
+        roles_arr = np.array(roles, dtype=object)
+        unique_roles = np.unique(roles_arr)
+
+        for r in unique_roles:
+            row_mask_np = roles_arr == r
+            if not row_mask_np.any():
+                continue
+
+            row_mask = torch.tensor(row_mask_np, device=advantages.device, dtype=torch.bool)
+
+            role_adv = advantages[row_mask]  # [Br, T]
+            role_resp_mask = response_mask[row_mask]  # [Br, T]
+
+            # Only consider response tokens for stats
+            valid_vals = role_adv[role_resp_mask]
+            if valid_vals.numel() == 0:
+                continue
+
+            mean = valid_vals.mean()
+            std = valid_vals.std(unbiased=False).clamp(min=1e-6)
+
+            norm_role_adv = role_adv.clone()
+            norm_role_adv[role_resp_mask] = (role_adv[role_resp_mask] - mean) / std
+
+            advantages[row_mask] = norm_role_adv
+
+        batch.batch[adv_key] = advantages
+        return batch
+
+    def _zero_out_role_advantages(self, batch, roles_to_zero, adv_key: str = "advantages"):
+        """
+        Zero out advantages (and returns) for specified roles so they don't contribute gradients.
+
+        roles_to_zero: list of role strings, e.g. ["context_manager"].
+        """
+        roles = batch.non_tensor_batch.get("role", None)
+        if roles is None:
+            return batch
+
+        advantages = batch.batch.get(adv_key, None)
+        if advantages is None:
+            return batch
+
+        returns = batch.batch.get("returns", None)
+        response_mask = batch.batch.get("response_mask", None)
+
+        roles_arr = np.array(roles, dtype=object)
+        row_mask_np = np.isin(roles_arr, roles_to_zero)
+        if not row_mask_np.any():
+            return batch
+
+        row_mask = torch.tensor(row_mask_np, device=advantages.device, dtype=torch.bool)
+
+        if response_mask is not None:
+            resp_mask = response_mask.bool()
+            # broadcast row_mask over time dimension
+            full_mask = row_mask.unsqueeze(1) & resp_mask
+        else:
+            # no response_mask; treat full row
+            full_mask = row_mask.unsqueeze(1).expand_as(advantages)
+
+        advantages[full_mask] = 0.0
+        if returns is not None:
+            returns[full_mask] = 0.0
+
+        batch.batch[adv_key] = advantages
+        if returns is not None:
+            batch.batch["returns"] = returns
+        return batch

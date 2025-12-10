@@ -202,6 +202,7 @@ class AgentWorkflowEngine:
         traj_mask = []
         termination_reasons = []
         metrics = []
+        roles = []
 
         for i, episode in enumerate(episodes):
             total_steps = 0
@@ -292,6 +293,15 @@ class AgentWorkflowEngine:
                 is_last_step[-1] = True
                 total_steps += n_steps
 
+                # Map trajectory.name -> role string
+                if name == "solver":
+                    role_name = "solver"
+                elif name == "context_manager":
+                    role_name = "cm"
+                else:
+                    role_name = name  # fallback if you add more agents later
+                roles.extend([role_name] * n_steps)  # one role per step
+
             episode_ids.extend([episode.id] * total_steps)
             is_correct.extend([episode.is_correct] * total_steps)
             termination_reasons.extend([episode.termination_reason if episode.termination_reason is not None else TerminationReason.UNKNOWN] * total_steps)
@@ -375,6 +385,7 @@ class AgentWorkflowEngine:
                 "is_valid": np.array(is_valid),
                 "is_last_step": np.array(is_last_step),
                 "is_pad_step": np.array([False] * len(episode_ids)),
+                "role": np.array(roles, dtype=object),  # NEW
             },
             meta_info={
                 "repeat_counts": repeat_counts,

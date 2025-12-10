@@ -149,16 +149,54 @@ class CompetitionCodingAgent(BaseAgent):
 
     @property
     def chat_completions(self) -> list[dict[str, str]]:
-        """Return conversation history for model interaction."""
-        # remove thinking from assistant messages if not accumulate_thinking except the last one
+        """
+        Return the conversation history to send to the model.
+
+        Only keep:
+        - initial user problem (messages[0])
+        - last assistant message (latest code attempt)
+        - last user message (latest feedback)
+
+        This avoids accumulating all past attempts in the prompt.
+        """
+        if not self.messages:
+            return []
         messages = copy.deepcopy(self.messages)
-        if not self.accumulate_thinking:
-            for msg in messages[:-1]:
-                if msg["role"] == "assistant":
-                    _, sep, after = msg["content"].partition("</think>")
-                    if sep:
-                        msg["content"] = after
-        return messages
+        
+        # The first message is the initial problem statement
+        first_user = messages[0]
+
+        # If we are at the very first step, just return the problem
+        if len(messages) == 1:
+            return [first_user]
+
+        # Find last assistant and last user after the first message
+        last_assistant = None
+        last_user = None
+        for msg in reversed(messages[1:]):
+            if msg["role"] == "assistant" and last_assistant is None:
+                last_assistant = msg
+            elif msg["role"] == "user" and last_user is None:
+                last_user = msg
+            if last_assistant is not None and last_user is not None:
+                break
+
+        # Optionally strip chain-of-thought / <think> from assistant content
+        if last_assistant is not None and not self.accumulate_thinking:
+            content = last_assistant["content"]
+            _, sep, after = content.partition("</think>")
+            if sep:
+                content = after
+            last_assistant["content"] = content
+
+        # Build minimal prompt: [problem, last assistant (code), last user (feedback)]
+        result: list[dict[str, str]] = [first_user]
+        if last_assistant is not None:
+            result.append(last_assistant)
+        if last_user is not None and last_user is not first_user:
+            result.append(last_user)
+
+        return result
 
     @property
     def trajectory(self) -> Trajectory:
