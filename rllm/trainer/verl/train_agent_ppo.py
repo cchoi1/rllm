@@ -59,7 +59,7 @@ class TaskRunner:
     to enable distributed execution across multiple nodes and GPUs.
     """
 
-    def run(self, config, workflow_class=None, workflow_args=None, agent_class=None, env_class=None, agent_args=None, env_args=None):
+    def run(self, config, workflow_class=None, workflow_args=None, agent_class=None, env_class=None, agent_args=None, env_args=None, val_datasets=None):
         """Execute the main PPO training workflow.
 
         This method sets up the distributed training environment, initializes
@@ -177,6 +177,7 @@ class TaskRunner:
                 val_reward_fn=val_reward_fn,
                 workflow_class=workflow_class,
                 workflow_args=workflow_args,
+                val_datasets=val_datasets,
             )
 
         else:
@@ -204,6 +205,7 @@ class TaskRunner:
                 agent_class=agent_class,
                 env_args=env_args,
                 agent_args=agent_args,
+                val_datasets=val_datasets,
             )
 
         trainer.init_workers()

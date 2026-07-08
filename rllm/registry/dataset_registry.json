@@ -11,18 +11,181 @@
     "train": "/scratch/m000123/context_manager_caroline/datasets/deepcoder_chunked/train.parquet",
     "test": "/scratch/m000123/context_manager_caroline/datasets/deepcoder_chunked/test.parquet"
   },
-  "countdown": {
-    "train": "/scratch/m000123/context_manager_caroline/datasets/countdown/train.parquet",
-    "test": "/scratch/m000123/context_manager_caroline/datasets/countdown/test.parquet",
-    "stage2_train": "/scratch/m000123/context_manager_caroline/datasets/countdown/stage2_train.parquet",
-    "stage3_train": "/scratch/m000123/context_manager_caroline/datasets/countdown/stage3_train.parquet"
+  "bigcodebench_old": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench/train.parquet",
+    "all": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench/all.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench/test.parquet"
   },
-  "word_ladder": {
-    "train": "/scratch/m000123/context_manager_caroline/datasets/word_ladder/train.parquet",
-    "test": "/scratch/m000123/context_manager_caroline/datasets/word_ladder/test.parquet"
+  "deepcoder_bugs": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/deepcoder_bugs/train.parquet"
   },
-  "arc-agi-1": {
-    "train": "/scratch/m000123/context_manager_caroline/datasets/arc-agi-1/train.parquet",
-    "test": "/scratch/m000123/context_manager_caroline/datasets/arc-agi-1/test.parquet"
+  "bugbench_old": {
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench/test.parquet",
+    "test_all": "/scratch/m000123/context_manager_caroline/datasets/bugbench/test_all.parquet",
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench/train.parquet"
+  },
+  "bugbench_qwen7b_sampled_old": {
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_qwen7b_sampled/test.parquet",
+    "test_all": "/scratch/m000123/context_manager_caroline/datasets/bugbench_qwen7b_sampled/test_all.parquet",
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_qwen7b_sampled/train.parquet"
+  },
+  "bugbench_gpt-oss-20b_sampled_old": {
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-20b_sampled/test.parquet",
+    "test_all": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-20b_sampled/test_all.parquet",
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-20b_sampled/train.parquet"
+  },
+  "bugbench_gpt-oss-120b_sampled_old": {
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-120b_sampled/test.parquet",
+    "test_all": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-120b_sampled/test_all.parquet",
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-120b_sampled/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_train0.5": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_train0.5/train.parquet"
+  },
+  "bugbench_adversarial_old": {
+    "test_all": "/scratch/m000123/context_manager_caroline/datasets/bugbench_adversarial/test_all.parquet",
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_adversarial/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_adversarial/test.parquet"
+  },
+  "bigcodebench": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new/train.parquet",
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new/test_small.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new/test.parquet"
+  },
+  "bugbench": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_new/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_new/test.parquet",
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bugbench_new/test_small.parquet"
+  },
+  "bugbench_human": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_human_new/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_human_new/test.parquet",
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bugbench_human_new/test_small.parquet"
+  },
+  "bugbench_qwen7b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_qwen7b_sampled_new/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_qwen7b_sampled_new/test.parquet",
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bugbench_qwen7b_sampled_new/test_small.parquet"
+  },
+  "bugbench_gpt-oss-20b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-20b_sampled_new/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-20b_sampled_new/test.parquet",
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bugbench_gpt-oss-20b_sampled_new/test_small.parquet"
+  },
+  "bugbench_adversarial": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bugbench_adversarial_new/train.parquet",
+    "test": "/scratch/m000123/context_manager_caroline/datasets/bugbench_adversarial_new/test.parquet",
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bugbench_adversarial_new/test_small.parquet"
+  },
+  "bigcodebench_plus_bugbench_human": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human/train.parquet"
+  },
+  "bigcodebench_plus_bugbench": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench/train.parquet"
+  },
+  "kodcode": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/kodcode/train.parquet"
+  },
+  "bigcodebench_subset_100_seed42": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_subset_100_seed42/train.parquet"
+  },
+  "kodcode_subset_1000_seed42": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/kodcode_subset_1000_seed42/train.parquet"
+  },
+  "bigcodebench_subset_50_seed42": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_subset_50_seed42/train.parquet"
+  },
+  "kodcode_subset_100_seed42": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/kodcode_subset_100_seed42/train.parquet"
+  },
+  "bigcodebench_subset_250_seed42": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_subset_250_seed42/train.parquet"
+  },
+  "kodcode_plus_bugbench_human": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/kodcode_plus_bugbench_human/train.parquet"
+  },
+  "bigcodebench_new": {
+    "train_large": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new/train_large.parquet"
+  },
+  "bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled/train.parquet"
+  },
+  "bugbench_base": {
+    "test_small": "/scratch/m000123/context_manager_caroline/datasets/bugbench_base/test.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_human_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_human_n500/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_plus_bugbench_human_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_plus_bugbench_human_n500/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200/train.parquet"
+  },
+  "bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_new_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n10/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n50/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n200/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_plus_bugbench_human_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_plus_bugbench_human_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_plus_bugbench_human_n500/train.parquet"
+  },
+  "bigcodebench_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500": {
+    "train": "/scratch/m000123/context_manager_caroline/datasets/bigcodebench_plus_bugbench_qwen7b_sampled_plus_bugbench_gpt-oss-20b_sampled_n500/train.parquet"
   }
 }

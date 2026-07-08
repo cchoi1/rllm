@@ -24,6 +24,8 @@ from rllm.rewards.reward_types import RewardConfig, RewardOutput, RewardType
 from rllm.tools.code_tools.code_tool import CodeTool
 from rllm.tools.code_tools.together_tool import TogetherCodeTool
 
+from rllm.rewards.code_utils.bigcodebench import untrusted_check as bigcodebench_exec
+
 
 def extract_code_from_model(model_response: str):
     """
@@ -90,10 +92,7 @@ def check_correctness(tests: list[dict[str, str]] | dict[str, list[str]], code: 
 
     def evaluate_code(tests, generation, debug, test_results, test_fn):
         """Helper function to run tests in separate process."""
-        try:
-            test_results.append(test_fn(tests, test=generation, debug=debug, timeout=timeout_per_test))
-        except Exception as e:
-            print(f"Error in evaluate_code: {e}")
+        test_results.append(test_fn(tests, test=generation, debug=debug, timeout=timeout_per_test))
 
     original_tests = tests
     if isinstance(tests, list):
@@ -149,8 +148,8 @@ def check_correctness(tests: list[dict[str, str]] | dict[str, list[str]], code: 
 
 
 def postprocess_lcb_sample(sample):
-    sample_inputs = [sample["input"] for sample in sample]
-    sample_outputs = [sample["output"] for sample in sample]
+    sample_inputs = [s["input"] for s in sample]
+    sample_outputs = [s["output"] for s in sample]
 
     sample_dict = {
         "inputs": sample_inputs,
@@ -211,6 +210,7 @@ def lcb_check_correctness_v2(sample, generation, timeout=6, debug=False):
     inside `run_test`"""
     assert len(sample) >= 1, "Sample must contain at least one test case"
     sample = postprocess_lcb_sample(sample)
+    assert isinstance(sample, dict), f"Sample must be a dictionary, got {type(sample)}"
 
     manager = multiprocessing.Manager()
     result = manager.list()
@@ -248,6 +248,23 @@ def lcb_check_correctness_v2(sample, generation, timeout=6, debug=False):
     detailed_results["all_passed"] = all(r == True for r in result[0])
 
     return all(x == True for x in result[0]), detailed_results
+
+
+def bigcodebench_check_correctness(tests: dict[str, str], code: str, entry_point: str) -> tuple[bool, dict[str, Any]]:
+    succ, output = bigcodebench_exec(
+        code=code, 
+        test_code=tests, 
+        entry_point=entry_point, 
+        max_as_limit=300 * 1024,
+        max_data_limit=300 * 1024,
+        max_stack_limit=300 * 1024,
+        min_time_limit=5,
+        gt_time_limit=5
+    )
+    # print(f"succ: {succ}, output: {output}")
+    passed = succ == "pass"
+    detailed_results = {"all_passed": passed, "output": output, "test_results": [{"passed": passed, "output": output}]}
+    return passed, detailed_results
 
 
 def leetcode_check_correctness(tests: dict[str, str], code: str) -> tuple[bool, dict[str, Any]]:
@@ -341,6 +358,7 @@ def taco_to_lcb_format(tests):
     Returns:
         list of dict: A list where each element is a dict with keys "input" and "output".
     """
+    assert isinstance(tests, dict), f"Tests must be a dictionary, got {type(tests)}"
     inputs = tests.get("inputs", [])
     outputs = tests.get("outputs", [])
 
@@ -349,7 +367,6 @@ def taco_to_lcb_format(tests):
 
     test_cases = []
     for i in range(n):
-        # Use the first element as a fallback if the list is shorter than n.
         inp = inputs[i] if i < len(inputs) else (inputs[0] if inputs else "")
         out = outputs[i] if i < len(outputs) else (outputs[0] if outputs else "")
         out = out[0] if isinstance(out, list) else out
@@ -443,13 +460,24 @@ class RewardCodeFn:
             if self.config.use_together_code_interpreter:
                 is_correct, test_details = codetool_check_correctness(tests, model_code, codetool, is_taco_format=True)
             else:
-                tests = taco_to_lcb_format(tests)
+                # Handle case where tests might be a JSON string
+                if isinstance(tests, str):
+                    tests = json.loads(tests)
+                # Handle case where tests might already be in list format
+                if isinstance(tests, list):
+                    # Tests are already in LCB format (list of dicts)
+                    pass
+                elif isinstance(tests, dict):
+                    # Tests are in TACO format (dict with "inputs"/"outputs")
+                    tests = taco_to_lcb_format(tests)
+                else:
+                    raise ValueError(f"Tests must be either a list or dict, got {type(tests)}")
                 is_correct, test_details = lcb_check_correctness_v2(tests, model_code, debug=False)
                 # test_fn = taco_run_test
                 # is_correct, test_details = check_correctness(tests, model_code, test_fn)
         elif dataset_name == "leetcode":
             is_correct, test_details = leetcode_check_correctness(tests, model_code)
-        elif dataset_name in ["livecodebench", "codeforces", "primeintellect"]:
+        elif dataset_name in ["livecodebench", "codeforces", "primeintellect", "lcb_bugbench"]:
             # Handle case where tests is a JSON string
             if isinstance(tests, str):
                 tests = json.loads(tests)
@@ -458,6 +486,9 @@ class RewardCodeFn:
             is_correct, test_details = kodcode_check_correctness(tests, model_code)
         elif dataset_name == "humanevalplus":
             is_correct, test_details = humanevalplus_check_correctness(tests, model_code)
+        elif dataset_name == "bigcodebench" or "bugbench" in dataset_name:
+            entry_point = task_info.get("entry_point", None)
+            is_correct, test_details = bigcodebench_check_correctness(tests, model_code, entry_point)
         else:
             raise NotImplementedError(f"Dataset {dataset_name} not implemented")
 

@@ -1,0 +1,157 @@
+[
+  {
+    "step": 10,
+    "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/500_all_embed_diff_bcb-marlowe-merged/global_step_10/actor_merged",
+    "n_valid": 127,
+    "sources": [
+      "bugbench:test_small",
+      "bugbench_base:test_small",
+      "bugbench_gpt-oss-20b_sampled:test_small",
+      "bugbench_human:test_small",
+      "bugbench_qwen7b_sampled:test_small"
+    ],
+    "knn": {
+      "n": 127,
+      "mean": {
+        "bugbench:test_small": 0.3208661377429962,
+        "bugbench_base:test_small": 0.4625984728336334,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.007480315864086151,
+        "bugbench_human:test_small": 0.15669293701648712,
+        "bugbench_qwen7b_sampled:test_small": 0.052362214773893356
+      },
+      "std": {
+        "bugbench:test_small": 0.13375861942768097,
+        "bugbench_base:test_small": 0.20156556367874146,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.020884698256850243,
+        "bugbench_human:test_small": 0.09440284222364426,
+        "bugbench_qwen7b_sampled:test_small": 0.062386371195316315
+      },
+      "entropy_mean": 1.2028447389602661
+    },
+    "wall_time_sec": 226.7597336769104
+  },
+  {
+    "step": 20,
+    "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/500_all_embed_diff_bcb-marlowe-merged/global_step_20/actor_merged",
+    "n_valid": 127,
+    "sources": [
+      "bugbench:test_small",
+      "bugbench_base:test_small",
+      "bugbench_gpt-oss-20b_sampled:test_small",
+      "bugbench_human:test_small",
+      "bugbench_qwen7b_sampled:test_small"
+    ],
+    "knn": {
+      "n": 127,
+      "mean": {
+        "bugbench:test_small": 0.3228346109390259,
+        "bugbench_base:test_small": 0.45393699407577515,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.006299213040620089,
+        "bugbench_human:test_small": 0.16653548181056976,
+        "bugbench_qwen7b_sampled:test_small": 0.050393715500831604
+      },
+      "std": {
+        "bugbench:test_small": 0.12513862550258636,
+        "bugbench_base:test_small": 0.20172543823719025,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.020802922546863556,
+        "bugbench_human:test_small": 0.09701348096132278,
+        "bugbench_qwen7b_sampled:test_small": 0.05559130385518074
+      },
+      "entropy_mean": 1.204533338546753
+    },
+    "wall_time_sec": 138.9645447731018
+  },
+  {
+    "step": 30,
+    "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/500_all_embed_diff_bcb-marlowe-merged/global_step_30/actor_merged",
+    "n_valid": 127,
+    "sources": [
+      "bugbench:test_small",
+      "bugbench_base:test_small",
+      "bugbench_gpt-oss-20b_sampled:test_small",
+      "bugbench_human:test_small",
+      "bugbench_qwen7b_sampled:test_small"
+    ],
+    "knn": {
+      "n": 127,
+      "mean": {
+        "bugbench:test_small": 0.35669276118278503,
+        "bugbench_base:test_small": 0.34409457445144653,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.009055119007825851,
+        "bugbench_human:test_small": 0.21968503296375275,
+        "bugbench_qwen7b_sampled:test_small": 0.07047246396541595
+      },
+      "std": {
+        "bugbench:test_small": 0.13031795620918274,
+        "bugbench_base:test_small": 0.18725264072418213,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.024636980146169662,
+        "bugbench_human:test_small": 0.11674007773399353,
+        "bugbench_qwen7b_sampled:test_small": 0.064708411693573
+      },
+      "entropy_mean": 1.2972766160964966
+    },
+    "wall_time_sec": 142.15154790878296
+  },
+  {
+    "step": 40,
+    "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/500_all_embed_diff_bcb-marlowe-merged/global_step_40/actor_merged",
+    "n_valid": 127,
+    "sources": [
+      "bugbench:test_small",
+      "bugbench_base:test_small",
+      "bugbench_gpt-oss-20b_sampled:test_small",
+      "bugbench_human:test_small",
+      "bugbench_qwen7b_sampled:test_small"
+    ],
+    "knn": {
+      "n": 127,
+      "mean": {
+        "bugbench:test_small": 0.3204724192619324,
+        "bugbench_base:test_small": 0.2519685626029968,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.02716534584760666,
+        "bugbench_human:test_small": 0.2807086110115051,
+        "bugbench_qwen7b_sampled:test_small": 0.11968505382537842
+      },
+      "std": {
+        "bugbench:test_small": 0.12220972031354904,
+        "bugbench_base:test_small": 0.17302332818508148,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.03956250101327896,
+        "bugbench_human:test_small": 0.10704462230205536,
+        "bugbench_qwen7b_sampled:test_small": 0.07790498435497284
+      },
+      "entropy_mean": 1.4206652641296387
+    },
+    "wall_time_sec": 143.2373538017273
+  },
+  {
+    "step": 50,
+    "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/500_all_embed_diff_bcb-marlowe-merged/global_step_50/actor_merged",
+    "n_valid": 127,
+    "sources": [
+      "bugbench:test_small",
+      "bugbench_base:test_small",
+      "bugbench_gpt-oss-20b_sampled:test_small",
+      "bugbench_human:test_small",
+      "bugbench_qwen7b_sampled:test_small"
+    ],
+    "knn": {
+      "n": 127,
+      "mean": {
+        "bugbench:test_small": 0.3074802756309509,
+        "bugbench_base:test_small": 0.2460629940032959,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.03267715498805046,
+        "bugbench_human:test_small": 0.28582674264907837,
+        "bugbench_qwen7b_sampled:test_small": 0.12795279920101166
+      },
+      "std": {
+        "bugbench:test_small": 0.11689533293247223,
+        "bugbench_base:test_small": 0.156185582280159,
+        "bugbench_gpt-oss-20b_sampled:test_small": 0.04084634780883789,
+        "bugbench_human:test_small": 0.10308193415403366,
+        "bugbench_qwen7b_sampled:test_small": 0.08595307916402817
+      },
+      "entropy_mean": 1.4404815435409546
+    },
+    "wall_time_sec": 143.13062024116516
+  }
+]

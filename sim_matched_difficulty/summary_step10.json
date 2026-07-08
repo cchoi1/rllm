@@ -1,0 +1,13 @@
+{
+  "gen_step": 10,
+  "n_kept": 127,
+  "fix_n_attempts": 4,
+  "fix_pass_rate": 0.8346456692913385,
+  "fix_pass_k_mean": 3.2992125984251968,
+  "sim_bugbench_human_mean": 0.6253762245178223,
+  "sim_bugbench_human_std": 0.034350812435150146,
+  "sim_bugbench_qwen7b_sampled_mean": 0.6047824025154114,
+  "sim_bugbench_qwen7b_sampled_std": 0.03495992347598076,
+  "sim_bugbench_gpt-oss-20b_sampled_mean": 0.5516586899757385,
+  "sim_bugbench_gpt-oss-20b_sampled_std": 0.036025527864694595
+}

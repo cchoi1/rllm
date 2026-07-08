@@ -1,0 +1,383 @@
+[
+  {
+    "task_id": "BigCodeBench/913"
+  },
+  {
+    "task_id": "BigCodeBench/914"
+  },
+  {
+    "task_id": "BigCodeBench/915"
+  },
+  {
+    "task_id": "BigCodeBench/916"
+  },
+  {
+    "task_id": "BigCodeBench/917"
+  },
+  {
+    "task_id": "BigCodeBench/918"
+  },
+  {
+    "task_id": "BigCodeBench/920"
+  },
+  {
+    "task_id": "BigCodeBench/922"
+  },
+  {
+    "task_id": "BigCodeBench/929"
+  },
+  {
+    "task_id": "BigCodeBench/930"
+  },
+  {
+    "task_id": "BigCodeBench/931"
+  },
+  {
+    "task_id": "BigCodeBench/933"
+  },
+  {
+    "task_id": "BigCodeBench/934"
+  },
+  {
+    "task_id": "BigCodeBench/935"
+  },
+  {
+    "task_id": "BigCodeBench/938"
+  },
+  {
+    "task_id": "BigCodeBench/940"
+  },
+  {
+    "task_id": "BigCodeBench/941"
+  },
+  {
+    "task_id": "BigCodeBench/942"
+  },
+  {
+    "task_id": "BigCodeBench/943"
+  },
+  {
+    "task_id": "BigCodeBench/944"
+  },
+  {
+    "task_id": "BigCodeBench/945"
+  },
+  {
+    "task_id": "BigCodeBench/946"
+  },
+  {
+    "task_id": "BigCodeBench/947"
+  },
+  {
+    "task_id": "BigCodeBench/950"
+  },
+  {
+    "task_id": "BigCodeBench/951"
+  },
+  {
+    "task_id": "BigCodeBench/952"
+  },
+  {
+    "task_id": "BigCodeBench/953"
+  },
+  {
+    "task_id": "BigCodeBench/955"
+  },
+  {
+    "task_id": "BigCodeBench/956"
+  },
+  {
+    "task_id": "BigCodeBench/963"
+  },
+  {
+    "task_id": "BigCodeBench/964"
+  },
+  {
+    "task_id": "BigCodeBench/966"
+  },
+  {
+    "task_id": "BigCodeBench/967"
+  },
+  {
+    "task_id": "BigCodeBench/968"
+  },
+  {
+    "task_id": "BigCodeBench/970"
+  },
+  {
+    "task_id": "BigCodeBench/971"
+  },
+  {
+    "task_id": "BigCodeBench/972"
+  },
+  {
+    "task_id": "BigCodeBench/973"
+  },
+  {
+    "task_id": "BigCodeBench/978"
+  },
+  {
+    "task_id": "BigCodeBench/979"
+  },
+  {
+    "task_id": "BigCodeBench/981"
+  },
+  {
+    "task_id": "BigCodeBench/984"
+  },
+  {
+    "task_id": "BigCodeBench/985"
+  },
+  {
+    "task_id": "BigCodeBench/988"
+  },
+  {
+    "task_id": "BigCodeBench/989"
+  },
+  {
+    "task_id": "BigCodeBench/991"
+  },
+  {
+    "task_id": "BigCodeBench/995"
+  },
+  {
+    "task_id": "BigCodeBench/996"
+  },
+  {
+    "task_id": "BigCodeBench/997"
+  },
+  {
+    "task_id": "BigCodeBench/998"
+  },
+  {
+    "task_id": "BigCodeBench/1001"
+  },
+  {
+    "task_id": "BigCodeBench/1003"
+  },
+  {
+    "task_id": "BigCodeBench/1004"
+  },
+  {
+    "task_id": "BigCodeBench/1006"
+  },
+  {
+    "task_id": "BigCodeBench/1007"
+  },
+  {
+    "task_id": "BigCodeBench/1009"
+  },
+  {
+    "task_id": "BigCodeBench/1010"
+  },
+  {
+    "task_id": "BigCodeBench/1012"
+  },
+  {
+    "task_id": "BigCodeBench/1015"
+  },
+  {
+    "task_id": "BigCodeBench/1016"
+  },
+  {
+    "task_id": "BigCodeBench/1018"
+  },
+  {
+    "task_id": "BigCodeBench/1019"
+  },
+  {
+    "task_id": "BigCodeBench/1020"
+  },
+  {
+    "task_id": "BigCodeBench/1021"
+  },
+  {
+    "task_id": "BigCodeBench/1022"
+  },
+  {
+    "task_id": "BigCodeBench/1024"
+  },
+  {
+    "task_id": "BigCodeBench/1025"
+  },
+  {
+    "task_id": "BigCodeBench/1027"
+  },
+  {
+    "task_id": "BigCodeBench/1028"
+  },
+  {
+    "task_id": "BigCodeBench/1030"
+  },
+  {
+    "task_id": "BigCodeBench/1034"
+  },
+  {
+    "task_id": "BigCodeBench/1036"
+  },
+  {
+    "task_id": "BigCodeBench/1039"
+  },
+  {
+    "task_id": "BigCodeBench/1040"
+  },
+  {
+    "task_id": "BigCodeBench/1041"
+  },
+  {
+    "task_id": "BigCodeBench/1042"
+  },
+  {
+    "task_id": "BigCodeBench/1044"
+  },
+  {
+    "task_id": "BigCodeBench/1046"
+  },
+  {
+    "task_id": "BigCodeBench/1052"
+  },
+  {
+    "task_id": "BigCodeBench/1053"
+  },
+  {
+    "task_id": "BigCodeBench/1054"
+  },
+  {
+    "task_id": "BigCodeBench/1055"
+  },
+  {
+    "task_id": "BigCodeBench/1056"
+  },
+  {
+    "task_id": "BigCodeBench/1057"
+  },
+  {
+    "task_id": "BigCodeBench/1058"
+  },
+  {
+    "task_id": "BigCodeBench/1059"
+  },
+  {
+    "task_id": "BigCodeBench/1063"
+  },
+  {
+    "task_id": "BigCodeBench/1066"
+  },
+  {
+    "task_id": "BigCodeBench/1067"
+  },
+  {
+    "task_id": "BigCodeBench/1068"
+  },
+  {
+    "task_id": "BigCodeBench/1069"
+  },
+  {
+    "task_id": "BigCodeBench/1071"
+  },
+  {
+    "task_id": "BigCodeBench/1073"
+  },
+  {
+    "task_id": "BigCodeBench/1077"
+  },
+  {
+    "task_id": "BigCodeBench/1079"
+  },
+  {
+    "task_id": "BigCodeBench/1080"
+  },
+  {
+    "task_id": "BigCodeBench/1082"
+  },
+  {
+    "task_id": "BigCodeBench/1084"
+  },
+  {
+    "task_id": "BigCodeBench/1088"
+  },
+  {
+    "task_id": "BigCodeBench/1090"
+  },
+  {
+    "task_id": "BigCodeBench/1091"
+  },
+  {
+    "task_id": "BigCodeBench/1093"
+  },
+  {
+    "task_id": "BigCodeBench/1094"
+  },
+  {
+    "task_id": "BigCodeBench/1097"
+  },
+  {
+    "task_id": "BigCodeBench/1098"
+  },
+  {
+    "task_id": "BigCodeBench/1099"
+  },
+  {
+    "task_id": "BigCodeBench/1100"
+  },
+  {
+    "task_id": "BigCodeBench/1101"
+  },
+  {
+    "task_id": "BigCodeBench/1102"
+  },
+  {
+    "task_id": "BigCodeBench/1103"
+  },
+  {
+    "task_id": "BigCodeBench/1104"
+  },
+  {
+    "task_id": "BigCodeBench/1105"
+  },
+  {
+    "task_id": "BigCodeBench/1110"
+  },
+  {
+    "task_id": "BigCodeBench/1111"
+  },
+  {
+    "task_id": "BigCodeBench/1112"
+  },
+  {
+    "task_id": "BigCodeBench/1113"
+  },
+  {
+    "task_id": "BigCodeBench/1114"
+  },
+  {
+    "task_id": "BigCodeBench/1117"
+  },
+  {
+    "task_id": "BigCodeBench/1122"
+  },
+  {
+    "task_id": "BigCodeBench/1123"
+  },
+  {
+    "task_id": "BigCodeBench/1125"
+  },
+  {
+    "task_id": "BigCodeBench/1127"
+  },
+  {
+    "task_id": "BigCodeBench/1129"
+  },
+  {
+    "task_id": "BigCodeBench/1132"
+  },
+  {
+    "task_id": "BigCodeBench/1135"
+  },
+  {
+    "task_id": "BigCodeBench/1137"
+  },
+  {
+    "task_id": "BigCodeBench/1139"
+  }
+]

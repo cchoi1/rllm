@@ -1,0 +1,23 @@
+{
+  "n_quantiles": 5,
+  "pools": {
+    "bugbench_gpt-oss-20b_sampled": {
+      "sim_key": "sim_bugbench_gpt-oss-20b_sampled",
+      "table_path": "./sim_matched_difficulty/sim_quantile_passrate_table__bugbench_gpt-oss-20b_sampled.json",
+      "heatmap_path": "./sim_matched_difficulty/heatmap_passrate_by_sim_quantile__bugbench_gpt-oss-20b_sampled.png",
+      "lines_path": "./sim_matched_difficulty/lines_passrate_by_sim_quantile__bugbench_gpt-oss-20b_sampled.png"
+    },
+    "bugbench_human": {
+      "sim_key": "sim_bugbench_human",
+      "table_path": "./sim_matched_difficulty/sim_quantile_passrate_table__bugbench_human.json",
+      "heatmap_path": "./sim_matched_difficulty/heatmap_passrate_by_sim_quantile__bugbench_human.png",
+      "lines_path": "./sim_matched_difficulty/lines_passrate_by_sim_quantile__bugbench_human.png"
+    },
+    "bugbench_qwen7b_sampled": {
+      "sim_key": "sim_bugbench_qwen7b_sampled",
+      "table_path": "./sim_matched_difficulty/sim_quantile_passrate_table__bugbench_qwen7b_sampled.json",
+      "heatmap_path": "./sim_matched_difficulty/heatmap_passrate_by_sim_quantile__bugbench_qwen7b_sampled.png",
+      "lines_path": "./sim_matched_difficulty/lines_passrate_by_sim_quantile__bugbench_qwen7b_sampled.png"
+    }
+  }
+}

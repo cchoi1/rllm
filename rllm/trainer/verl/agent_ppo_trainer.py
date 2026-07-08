@@ -1,3 +1,11 @@
+"""
+NOTE: This file depends on optional training-time dependencies (verl/torch/torchdata).
+In lightweight dev/editor environments these imports may be unavailable, so we suppress
+missing-import diagnostics for this file.
+"""
+
+# pyright: reportMissingImports=false
+
 import asyncio
 import json
 import math
@@ -12,10 +20,9 @@ from threading import Thread
 import numpy as np
 import torch
 from omegaconf import OmegaConf
+from torchdata.stateful_dataloader import StatefulDataLoader
 
 from rllm.engine.agent_execution_engine import AsyncAgentExecutionEngine
-from rllm.rewards.cm_reward import _has_code_block
-
 from verl import DataProto
 from verl.protocol import pad_dataproto_to_divisor
 from verl.trainer.ppo.core_algos import agg_loss
@@ -33,9 +40,6 @@ from verl.trainer.ppo.ray_trainer import (
     reduce_metrics,
 )
 
-# debugging
-print(f"[agent_ppo_trainer.py] LOADED FROM {__file__}", flush=True)
-
 
 class AgentPPOTrainer(RayPPOTrainer):
     def __init__(
@@ -51,8 +55,20 @@ class AgentPPOTrainer(RayPPOTrainer):
         agent_class=None,
         env_args=None,
         agent_args=None,
+        val_datasets: dict[str, str | list[str]] | None = None,
     ):
-        super().__init__(config=config, tokenizer=tokenizer, role_worker_mapping=role_worker_mapping, resource_pool_manager=resource_pool_manager, ray_worker_group_cls=ray_worker_group_cls, reward_fn=reward_fn, val_reward_fn=val_reward_fn)
+        # Stash multi-val spec before RayPPOTrainer.__init__ triggers dataloader creation.
+        self._val_datasets_spec = val_datasets
+
+        super().__init__(
+            config=config,
+            tokenizer=tokenizer,
+            role_worker_mapping=role_worker_mapping,
+            resource_pool_manager=resource_pool_manager,
+            ray_worker_group_cls=ray_worker_group_cls,
+            reward_fn=reward_fn,
+            val_reward_fn=val_reward_fn,
+        )
         self.env_class = env_class
         self.agent_class = agent_class
         self.env_args = env_args or {}
@@ -66,6 +82,108 @@ class AgentPPOTrainer(RayPPOTrainer):
         else:
             print("Using trajectory-level advantage, max_prompt_length and max_response_length will be applied episode-wise")
 
+    def _create_dataloader(self, train_dataset, val_dataset, collate_fn, train_sampler):
+        """
+        Create train dataloader as usual, and optionally create *multiple* validation dataloaders
+        (evaluated separately) when `val_datasets` is provided.
+        """
+        from verl.trainer.main_ppo import create_rl_dataset, create_rl_sampler
+
+        if train_dataset is None:
+            train_dataset = create_rl_dataset(
+                self.config.data.train_files, self.config.data, self.tokenizer, self.processor
+            )
+
+        self.train_dataset = train_dataset
+
+        if train_sampler is None:
+            train_sampler = create_rl_sampler(self.config.data, self.train_dataset)
+
+        if collate_fn is None:
+            from verl.utils.dataset.rl_dataset import collate_fn as default_collate_fn
+
+            collate_fn = default_collate_fn
+
+        # Keep base-trainer-like references for checkpointing / introspection.
+        self.train_sampler = train_sampler
+        self.collate_fn = collate_fn
+
+        num_workers = self.config.data["dataloader_num_workers"]
+
+        self.train_dataloader = StatefulDataLoader(
+            dataset=self.train_dataset,
+            batch_size=self.config.data.get("gen_batch_size", self.config.data.train_batch_size),
+            num_workers=num_workers,
+            drop_last=True,
+            collate_fn=collate_fn,
+            sampler=train_sampler,
+        )
+
+        # Validation
+        self.val_dataloaders: dict[str, StatefulDataLoader] = {}
+
+        if self._val_datasets_spec:
+            for name, data_files in self._val_datasets_spec.items():
+                ds = create_rl_dataset(data_files, self.config.data, self.tokenizer, self.processor, is_train=False)
+                val_batch_size = self.config.data.val_batch_size
+                if val_batch_size is None:
+                    val_batch_size = len(ds)
+                self.val_dataloaders[name] = StatefulDataLoader(
+                    dataset=ds,
+                    batch_size=val_batch_size,
+                    num_workers=num_workers,
+                    shuffle=self.config.data.get("validation_shuffle", True),
+                    drop_last=False,
+                    collate_fn=collate_fn,
+                )
+
+            # Backward-compat: define a default val_dataset/val_dataloader for any external uses.
+            first_name = next(iter(self.val_dataloaders.keys()))
+            self.val_dataset = self.val_dataloaders[first_name].dataset
+            self.val_dataloader = self.val_dataloaders[first_name]
+        else:
+            if val_dataset is None:
+                val_dataset = create_rl_dataset(
+                    self.config.data.val_files, self.config.data, self.tokenizer, self.processor, is_train=False
+                )
+            self.val_dataset = val_dataset
+
+            val_batch_size = self.config.data.val_batch_size
+            if val_batch_size is None:
+                val_batch_size = len(self.val_dataset)
+
+            self.val_dataloader = StatefulDataLoader(
+                dataset=self.val_dataset,
+                batch_size=val_batch_size,
+                num_workers=num_workers,
+                shuffle=self.config.data.get("validation_shuffle", True),
+                drop_last=False,
+                collate_fn=collate_fn,
+            )
+            self.val_dataloaders["default"] = self.val_dataloader
+
+        assert len(self.train_dataloader) >= 1, "Train dataloader is empty!"
+        assert all(len(dl) >= 1 for dl in self.val_dataloaders.values()), "Validation dataloader is empty!"
+
+        self.steps_per_epoch = len(self.train_dataloader)
+
+        # Always define total_training_steps here once we know steps_per_epoch.
+        tts = getattr(self.config.trainer, "total_training_steps", None)
+        if tts is not None:
+            try:
+                tts_int = int(tts)
+            except Exception:
+                tts_int = -1
+        else:
+            tts_int = -1
+
+        if tts_int >= 0:
+            self.total_training_steps = tts_int
+        else:
+            total_epochs = int(getattr(self.config.trainer, "total_epochs", 0) or 0)
+            # global_steps is incremented to 1 after optional pre-train validation in fit_agent()
+            self.total_training_steps = 1 + max(0, total_epochs) * max(0, self.steps_per_epoch)
+
     def init_workers(self):
         super().init_workers()
 
@@ -73,23 +191,8 @@ class AgentPPOTrainer(RayPPOTrainer):
         n_parallel_agents = engine_args.pop("n_parallel_agents", None) or self.config.data.train_batch_size * self.config.actor_rollout_ref.rollout.n
         print(f"n_parallel_agents: {n_parallel_agents}")
 
-        # NEW
-        if self.hybrid_engine:
-            agent_rollout_wg = self.actor_rollout_wg
-        else:
-            agent_rollout_wg = self.rollout_wg
-
-        if self.config.actor_rollout_ref.rollout.mode == "async":
-            rollout_engine = self.async_rollout_manager
-        else:
-            rollout_engine = agent_rollout_wg
-        # END
-        print("self.config.actor_rollout_ref.actor.ppo_mini_batch_size", self.config.actor_rollout_ref.actor.ppo_mini_batch_size)
-        print("self.config.actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu", self.config.actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu)
-
         self.agent_execution_engine = AsyncAgentExecutionEngine(
-            # rollout_engine=self.async_rollout_manager,
-            rollout_engine=rollout_engine,
+            rollout_engine=self.async_rollout_manager,
             config=self.config,
             engine_name="verl",
             tokenizer=self.tokenizer,
@@ -143,27 +246,6 @@ class AgentPPOTrainer(RayPPOTrainer):
                 agents[idx] = agent
         self.agent_execution_engine.update_envs_and_agents(envs, agents)
         return envs
-    
-    def _apply_sequence_level_rollout_is(self, batch, weights_proto, key="advantages", also_scale_returns=False):
-        # Expect token weights in weights_proto.batch["rollout_is_weights"] of shape [B, T]
-        w_tok = weights_proto.batch["rollout_is_weights"]
-        rmask = batch.batch["response_mask"].bool()  # boolean mask for response tokens
-
-        # masked mean over response tokens -> [B]
-        denom = rmask.sum(-1).clamp_min(1)
-        w_seq = (w_tok.masked_fill(~rmask, 0).sum(-1) / denom).detach()
-
-        # match dtype/device
-        w_seq = w_seq.to(batch.batch[key].dtype, device=batch.batch[key].device, non_blocking=True)
-
-        # scale tokenwise field by per-sequence scalar
-        batch.batch[key] = batch.batch[key] * w_seq.unsqueeze(-1)
-
-        if also_scale_returns and "returns" in batch.batch:
-            batch.batch["returns"] = batch.batch["returns"] * w_seq.unsqueeze(-1)
-
-        # free temps
-        del w_tok, weights_proto
 
     def fit_agent(self):
         """
@@ -177,14 +259,6 @@ class AgentPPOTrainer(RayPPOTrainer):
             default_backend=self.config.trainer.logger,
             config=OmegaConf.to_container(self.config, resolve=True),
         )
-        # debugging
-        print(
-            "[fit_agent] val_reward_fn is None:", self.val_reward_fn is None,
-            "| test_freq:", self.config.trainer.test_freq,
-            "| total_training_steps:", self.total_training_steps,
-            flush=True,
-        )
-
 
         self.global_steps = 0
 
@@ -195,8 +269,6 @@ class AgentPPOTrainer(RayPPOTrainer):
         import time
 
         start_time = time.time()
-        print(f"self.val_reward_fn: {self.val_reward_fn}")
-        print(f"self.config.trainer.get(val_before_train): {self.config.trainer['val_before_train']}")
         if self.val_reward_fn is not None and self.config.trainer.get("val_before_train", True):
             val_metrics = self._validate_agent()
             pprint(f"Initial validation metrics: {val_metrics}")
@@ -288,6 +360,9 @@ class AgentPPOTrainer(RayPPOTrainer):
                         metrics["batch/solve_all"] = solve_all
                         metrics["batch/solve_partial"] = len(unique_uids) - solve_none - solve_all
 
+                        # Compute and log reward distribution
+                        self._log_reward_distribution(batch, reward_tensor, metrics)
+
                         if self.config.rllm.rejection_sample.enable:
                             # log the actual complete training rewards before rejection sampling
                             token_level_rewards = None  # for metrics calculation
@@ -362,37 +437,6 @@ class AgentPPOTrainer(RayPPOTrainer):
                                 size_mask = torch.zeros(batch.batch["input_ids"].shape[0], dtype=torch.bool)
                                 size_mask[:max_batch_size] = True
                                 batch = batch[size_mask]
-                        
-                        # ----------------------------------------------------
-                        # Track how often the CM generates code in this batch
-                        # ----------------------------------------------------
-                        try:
-                            if "responses" in batch.batch:
-                                # Move to CPU for decoding
-                                resp_ids = batch.batch["responses"].detach().cpu().tolist()
-                                resp_texts = self.tokenizer.batch_decode(
-                                    resp_ids,
-                                    skip_special_tokens=True,
-                                )
-
-                                total_examples = len(resp_texts)
-                                if total_examples > 0:
-                                    num_with_code = sum(
-                                        1 for t in resp_texts if _has_code_block(t)
-                                    )
-                                    frac_with_code = num_with_code / total_examples
-
-                                    # Per-batch metrics
-                                    metrics["batch/cm_code_count"] = float(num_with_code)
-                                    metrics["batch/cm_code_frac"] = float(frac_with_code)
-                                    metrics["batch/cm_batch_size"] = float(total_examples)
-                        except Exception as e:
-                            # Don't ever crash training because of logging
-                            print(
-                                f"[AgentPPOTrainer] Failed to compute cm_code_frac: {e}",
-                                flush=True,
-                            )
-
 
                         # recompute old_log_probs
                         with marked_timer("old_log_prob", timing_raw):
@@ -544,84 +588,173 @@ class AgentPPOTrainer(RayPPOTrainer):
                     return
 
     def _validate_agent(self):
-        print(f"[_validate_agent]")
-        rewards_lst = []
-        data_source_lst = []
-        uid_lst = []
-        for test_data in self.val_dataloader:
-            test_batch = DataProto.from_single_dict(test_data)
-            test_batch.non_tensor_batch["uid"] = np.array([str(uuid.uuid4()) for _ in range(len(test_batch.batch))], dtype=object)
-            n_val_samples = self.config.actor_rollout_ref.rollout.val_kwargs.n
-            test_batch = test_batch.repeat(repeat_times=n_val_samples, interleave=True)
-            test_batch.pop(["input_ids", "attention_mask", "position_ids"])  # these are not needed for environment based interaction
-            test_batch.meta_info = {
-                "eos_token_id": self.tokenizer.eos_token_id,
-                "pad_token_id": self.tokenizer.pad_token_id,
-                "recompute_log_prob": False,
-                "do_sample": False,
-                "validate": True,
-            }
-            self.init_envs_and_agents(test_batch)
+        n_val_samples = self.config.actor_rollout_ref.rollout.val_kwargs.n
+        val_dls = getattr(self, "val_dataloaders", None) or {"default": self.val_dataloader}
 
-            if self.config.rllm.stepwise_advantage.enable:
-                test_output_gen_batch = self.generate_agent_steps(meta_info=test_batch.meta_info, uids=test_batch.non_tensor_batch["uid"])
-                # for validation, we only need the last step
-                is_last_step = test_output_gen_batch.non_tensor_batch["is_last_step"]
-                last_step_indices = np.where(is_last_step == True)[0]
-                test_output_gen_batch = test_output_gen_batch.select_idxs(last_step_indices)  # This batch only has last steps
-            else:
-                test_output_gen_batch, _ = self.generate_agent_trajectory(meta_info=test_batch.meta_info)
+        all_metric_dict: dict[str, float] = {}
 
-            test_batch = test_batch.union(test_output_gen_batch)
+        for val_name, val_dataloader in val_dls.items():
+            rewards_lst = []
+            data_source_lst = []
+            uid_lst = []
+            for test_data in val_dataloader:
+                test_batch = DataProto.from_single_dict(test_data)
+                test_batch.non_tensor_batch["uid"] = np.array([str(uuid.uuid4()) for _ in range(len(test_batch.batch))], dtype=object)
+                test_batch = test_batch.repeat(repeat_times=n_val_samples, interleave=True)
+                test_batch.pop(["input_ids", "attention_mask", "position_ids"])  # these are not needed for environment based interaction
+                test_batch.meta_info = {
+                    "eos_token_id": self.tokenizer.eos_token_id,
+                    "pad_token_id": self.tokenizer.pad_token_id,
+                    "recompute_log_prob": False,
+                    "do_sample": False,
+                    "validate": True,
+                }
+                self.init_envs_and_agents(test_batch)
 
-            reward_tensor = test_batch.batch["token_level_scores"]
+                if self.config.rllm.stepwise_advantage.enable:
+                    test_output_gen_batch = self.generate_agent_steps(meta_info=test_batch.meta_info, uids=test_batch.non_tensor_batch["uid"])
+                    # for validation, we only need the last step
+                    is_last_step = test_output_gen_batch.non_tensor_batch["is_last_step"]
+                    last_step_indices = np.where(is_last_step == True)[0]
+                    test_output_gen_batch = test_output_gen_batch.select_idxs(last_step_indices)  # This batch only has last steps
+                else:
+                    test_output_gen_batch, _ = self.generate_agent_trajectory(meta_info=test_batch.meta_info)
 
-            rewards_lst.append(reward_tensor.sum(-1).cpu())
-            data_source_lst.append(test_batch.non_tensor_batch.get("data_source", ["unknown"] * reward_tensor.shape[0]))
-            uid_lst.append(test_batch.non_tensor_batch["uid"])
+                test_batch = test_batch.union(test_output_gen_batch)
 
-        reward_tensor = torch.cat(rewards_lst, dim=0)  # (batch_size,)
-        data_sources = np.concatenate(data_source_lst, axis=0)
-        # evaluate test_score based on data source
-        data_source_reward = {}
+                reward_tensor = test_batch.batch["token_level_scores"]
 
-        # to group for pass@k
-        uid_tensor = np.concatenate(uid_lst, axis=0)
-        data_source_uid_pass_rates = {}  # data source to {uid: pass or not}
+                rewards_lst.append(reward_tensor.sum(-1).cpu())
+                data_source_lst.append(test_batch.non_tensor_batch.get("data_source", ["all"] * reward_tensor.shape[0]))
+                uid_lst.append(test_batch.non_tensor_batch["uid"])
 
-        for i in range(reward_tensor.shape[0]):
-            data_source = data_sources[i]
+            reward_tensor = torch.cat(rewards_lst, dim=0)  # (batch_size,)
+            data_sources = np.concatenate(data_source_lst, axis=0)
 
-            if data_source not in data_source_reward:
-                data_source_reward[data_source] = []
-            data_source_reward[data_source].append(reward_tensor[i].item())
+            # evaluate test_score based on data source
+            data_source_reward: dict[str, list[float]] = {}
 
-            # pass@k
-            if data_source not in data_source_uid_pass_rates:
-                data_source_uid_pass_rates[data_source] = {}
+            # to group for pass@k
+            uid_tensor = np.concatenate(uid_lst, axis=0)
+            data_source_uid_pass_rates: dict[str, dict[str, float]] = {}  # data source to {uid: best_score}
 
-            uid = uid_tensor[i]
-            if uid not in data_source_uid_pass_rates[data_source]:
-                data_source_uid_pass_rates[data_source][uid] = 0  # default to not pass
-            # take highest score
-            data_source_uid_pass_rates[data_source][uid] = max(data_source_uid_pass_rates[data_source][uid], reward_tensor[i].item())
+            for i in range(reward_tensor.shape[0]):
+                data_source = data_sources[i]
 
-        metric_dict = {}
-        for data_source, rewards in data_source_reward.items():
-            # clip rewards to be between 0 and 1
-            rewards_array = np.array(rewards)
-            rewards_array = np.clip(rewards_array, 0, 1)
-            metric_dict[f"val/test_score/{data_source}"] = np.mean(rewards_array)
+                if data_source not in data_source_reward:
+                    data_source_reward[data_source] = []
+                data_source_reward[data_source].append(float(reward_tensor[i].item()))
 
-        for data_source, pass_rates in data_source_uid_pass_rates.items():
-            pass_k_lst = []
-            for uid, pass_score in pass_rates.items():
-                pass_k_lst.append(pass_score >= 1)  # assuming 1 means passed
-            metric_dict[f"val/test_score/pass@k/{data_source}"] = np.mean(pass_k_lst)
+                # pass@k
+                if data_source not in data_source_uid_pass_rates:
+                    data_source_uid_pass_rates[data_source] = {}
+
+                uid = str(uid_tensor[i])
+                if uid not in data_source_uid_pass_rates[data_source]:
+                    data_source_uid_pass_rates[data_source][uid] = 0.0  # default to not pass
+                # take highest score
+                data_source_uid_pass_rates[data_source][uid] = max(data_source_uid_pass_rates[data_source][uid], float(reward_tensor[i].item()))
+
+            metric_dict: dict[str, float] = {}
+            for data_source, rewards in data_source_reward.items():
+                # clip rewards to be between 0 and 1
+                rewards_array = np.array(rewards)
+                rewards_array = np.clip(rewards_array, 0, 1)
+                metric_dict[f"val/{val_name}/test_score/{data_source}"] = float(np.mean(rewards_array))
+
+            for data_source, pass_rates in data_source_uid_pass_rates.items():
+                pass_k_lst = []
+                for _, pass_score in pass_rates.items():
+                    pass_k_lst.append(pass_score >= 1)  # assuming 1 means passed
+                metric_dict[f"val/{val_name}/test_score/pass@k/{data_source}"] = float(np.mean(pass_k_lst))
+
+            all_metric_dict.update(metric_dict)
+
+        return all_metric_dict
+
+    def _log_reward_distribution(self, batch, reward_tensor, metrics):
+        """
+        Compute and log the distribution of rewards per train batch.
         
-        print(f"[self._validate_agent] metric_dict: {metric_dict}")
-
-        return metric_dict
+        Args:
+            batch: DataProto batch containing trajectory data
+            reward_tensor: Token-level reward tensor
+            metrics: Dictionary to update with reward distribution metrics
+        """
+        # Compute full sequence scores (sum of token-level rewards per sequence)
+        if self.config.rllm.stepwise_advantage.enable:
+            # For stepwise advantage, we need to handle steps differently
+            # Get rewards for last steps only (one per trajectory)
+            if "is_pad_step" in batch.non_tensor_batch and "is_last_step" in batch.non_tensor_batch:
+                is_pad_step = batch.non_tensor_batch["is_pad_step"]
+                is_last_step = batch.non_tensor_batch["is_last_step"]
+                # Get last steps that are not padding
+                valid_last_step_mask = (~is_pad_step) & is_last_step
+                valid_last_step_indices = np.where(valid_last_step_mask)[0]
+                if len(valid_last_step_indices) > 0:
+                    last_step_batch = batch.select_idxs(valid_last_step_indices)
+                    token_level_rewards = last_step_batch.batch["token_level_scores"]
+                else:
+                    token_level_rewards = reward_tensor
+            else:
+                token_level_rewards = reward_tensor
+        else:
+            token_level_rewards = reward_tensor
+        
+        # Sum token-level rewards to get per-sequence scores
+        full_sequence_scores = token_level_rewards.sum(-1).detach().cpu()
+        
+        # Compute distribution statistics
+        scores_np = full_sequence_scores.numpy()
+        
+        # Basic statistics
+        mean_score = float(np.mean(scores_np))
+        std_score = float(np.std(scores_np))
+        min_score = float(np.min(scores_np))
+        max_score = float(np.max(scores_np))
+        median_score = float(np.median(scores_np))
+        
+        # Percentiles
+        percentiles = [25, 50, 75, 90, 95, 99]
+        percentile_values = np.percentile(scores_np, percentiles)
+        
+        # Histogram bins (for visualization)
+        hist_bins = 20
+        hist_counts, hist_edges = np.histogram(scores_np, bins=hist_bins)
+        
+        # Update metrics dictionary
+        metrics["reward_dist/mean"] = mean_score
+        metrics["reward_dist/std"] = std_score
+        metrics["reward_dist/min"] = min_score
+        metrics["reward_dist/max"] = max_score
+        metrics["reward_dist/median"] = median_score
+        
+        for p, val in zip(percentiles, percentile_values):
+            metrics[f"reward_dist/p{p}"] = float(val)
+        
+        # Log histogram bin counts (using first few bins as examples)
+        for i in range(min(5, len(hist_counts))):
+            metrics[f"reward_dist/hist_bin_{i}"] = int(hist_counts[i])
+        
+        # Print distribution summary to console
+        print("\n" + "="*60)
+        print("REWARD DISTRIBUTION PER TRAIN BATCH")
+        print("="*60)
+        print(f"Count: {len(scores_np)}")
+        print(f"Mean: {mean_score:.4f}")
+        print(f"Std: {std_score:.4f}")
+        print(f"Min: {min_score:.4f}")
+        print(f"Max: {max_score:.4f}")
+        print(f"Median: {median_score:.4f}")
+        print("\nPercentiles:")
+        for p, val in zip(percentiles, percentile_values):
+            print(f"  P{p}: {val:.4f}")
+        print("\nHistogram (first 5 bins):")
+        for i in range(min(5, len(hist_counts))):
+            bin_start = hist_edges[i]
+            bin_end = hist_edges[i+1]
+            print(f"  [{bin_start:.3f}, {bin_end:.3f}): {hist_counts[i]}")
+        print("="*60 + "\n")
 
     def generate_agent_trajectory(self, timing_raw=None, meta_info=None):
         """
@@ -681,7 +814,7 @@ class AgentPPOTrainer(RayPPOTrainer):
             DataProto: Representation of the last step of agent's trajectories.
             Dict[str:List[DataProto]]: Index of the trajectory to the rest of the steps from the trajectory.
         """
-        print(f"BEGINNING [agent_ppo_trainer.py, generate_agent_steps]: timing_raw: {timing_raw}")
+        print(f"[agent_ppo_trainer.py, generate_agent_steps]: timing_raw: {timing_raw}")
         if timing_raw is None:
             timing_raw = {}
         if uids is None:

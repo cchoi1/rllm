@@ -1,0 +1,38 @@
+{
+  "dataset_name": "bigcode/bigcodebench",
+  "subset": "bigcodebench",
+  "split_name": "v0.1.0_hf",
+  "excluded_indexes": {
+    "bigcodebench": {
+      "v0.1.0_hf": [
+        80,
+        111,
+        115,
+        205,
+        221,
+        245,
+        276,
+        363,
+        590,
+        634,
+        657,
+        736,
+        1005
+      ]
+    }
+  },
+  "statistics": {
+    "bigcodebench": {
+      "v0.1.0_hf": {
+        "total_examples": 1140,
+        "included_examples": 1127,
+        "excluded_examples": 13,
+        "skipped_no_solutions": 0,
+        "skipped_no_tests": 0,
+        "skipped_no_entry_point": 0,
+        "skipped_no_valid_solution": 0,
+        "retention_rate": 98.85964912280701
+      }
+    }
+  }
+}

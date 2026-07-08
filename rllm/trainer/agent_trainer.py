@@ -24,6 +24,7 @@ class AgentTrainer:
         config: dict[str, Any] | list[str] | None = None,
         train_dataset: Dataset | None = None,
         val_dataset: Dataset | None = None,
+        val_datasets: dict[str, Dataset] | list[Dataset] | None = None,
     ):
         """
         Initialize the AgentTrainer.
@@ -59,13 +60,40 @@ class AgentTrainer:
         self.env_args = env_args or {}
 
         self.config = config
+        self.val_datasets: dict[str, str | list[str]] | None = None
 
         if train_dataset is not None and self.config is not None and hasattr(self.config, "data"):
             self.config.data.train_files = train_dataset.get_verl_data_path()
             print(f"[AgentTrainer] train_files: {self.config.data.train_files}")
+        if val_dataset is not None and val_datasets is not None:
+            raise ValueError("Pass either val_dataset or val_datasets (multiple), not both.")
+
         if val_dataset is not None and self.config is not None and hasattr(self.config, "data"):
             self.config.data.val_files = val_dataset.get_verl_data_path()
             print(f"[AgentTrainer] val_files: {self.config.data.val_files}")
+
+        # Optional: multiple validation datasets (evaluated separately; not concatenated).
+        if val_datasets is not None:
+            if self.config is None or not hasattr(self.config, "data"):
+                raise ValueError("val_datasets requires a config with a .data section (OmegaConf style).")
+
+            resolved: dict[str, str | list[str]] = {}
+            if isinstance(val_datasets, list):
+                for i, ds in enumerate(val_datasets):
+                    name = ds.name or f"val{i}"
+                    path = ds.get_verl_data_path()
+                    if path is None:
+                        raise ValueError(f"val_datasets[{i}] ({name}) has no verl data path. Did you generate *_verl.parquet?")
+                    resolved[name] = path
+            else:
+                for name, ds in val_datasets.items():
+                    path = ds.get_verl_data_path()
+                    if path is None:
+                        raise ValueError(f"val_datasets['{name}'] has no verl data path. Did you generate *_verl.parquet?")
+                    resolved[name] = path
+
+            self.val_datasets = resolved
+            print(f"[AgentTrainer] val_datasets: {list(self.val_datasets.keys())}")
 
 
     def train(self):
@@ -89,5 +117,6 @@ class AgentTrainer:
                 env_class=self.env_class,
                 agent_args=self.agent_args,
                 env_args=self.env_args,
+                val_datasets=self.val_datasets,
             )
         )

@@ -65,6 +65,13 @@ rllm:
     use_workflow: False
     name: single_turn_workflow
     workflow_args:
+      # Debugging role advantages
+      debug_adv:
+        enable: true
+        first_steps: 5
+        every: 0
+        max_groups: 8
+        expect_repeat: 4
       agent_cls: null
       agent_args: {}
       env_cls: null
@@ -75,6 +82,16 @@ rllm:
       freeze_cm: false
       use_role_advnorm: false
       cm_roles: ["context_manager"]
+      # ---- Bug workflows / static solver knobs (declare to allow Hydra overrides) ----
+      dataset_name: deepcoder
+      generator_system_prompt: null
+      solver_system_prompt: null
+      solver_model: null
+      solver_base_url: null
+      solver_temperature: 0.0
+      solver_top_p: 1.0
+      solver_max_prompt_length: null
+      solver_max_response_length: null
     n_parallel_tasks: 256
     retry_limit: 3
   disable_thinking: False

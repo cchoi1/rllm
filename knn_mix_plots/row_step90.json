@@ -1,0 +1,30 @@
+{
+  "step": 90,
+  "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/bcb-generator-fixer-qwen2.5-coder-7b-marlowe-v3-merged/global_step_90/actor_merged",
+  "n_valid": 127,
+  "sources": [
+    "bugbench:test_small",
+    "bugbench_base:test_small",
+    "bugbench_gpt-oss-20b_sampled:test_small",
+    "bugbench_human:test_small",
+    "bugbench_qwen7b_sampled:test_small"
+  ],
+  "knn": {
+    "n": 127,
+    "mean": {
+      "bugbench:test_small": 0.325196772813797,
+      "bugbench_base:test_small": 0.17874011397361755,
+      "bugbench_gpt-oss-20b_sampled:test_small": 0.0590551383793354,
+      "bugbench_human:test_small": 0.279527485370636,
+      "bugbench_qwen7b_sampled:test_small": 0.15748031437397003
+    },
+    "std": {
+      "bugbench:test_small": 0.14538493752479553,
+      "bugbench_base:test_small": 0.12159046530723572,
+      "bugbench_gpt-oss-20b_sampled:test_small": 0.06682249903678894,
+      "bugbench_human:test_small": 0.09356343746185303,
+      "bugbench_qwen7b_sampled:test_small": 0.1077834740281105
+    },
+    "entropy_mean": 1.487540364265442
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "pool": "bugbench_qwen7b_sampled",
+  "sim_key": "sim_bugbench_qwen7b_sampled",
+  "n_quantiles": 5,
+  "quantile_edges": [
+    0.5388724207878113,
+    0.5951510310173035,
+    0.6225631833076477,
+    0.6419179797172546,
+    0.6644367337226867,
+    0.7162777781486511
+  ],
+  "rows": [
+    {
+      "gen_step": 10,
+      "n_total": 127,
+      "bucket_0_pass_rate": 0.0,
+      "bucket_0_count": 42,
+      "bucket_1_pass_rate": 0.0,
+      "bucket_1_count": 21,
+      "bucket_2_pass_rate": 0.0,
+      "bucket_2_count": 26,
+      "bucket_3_pass_rate": 0.0,
+      "bucket_3_count": 21,
+      "bucket_4_pass_rate": 0.0,
+      "bucket_4_count": 17
+    },
+    {
+      "gen_step": 20,
+      "n_total": 127,
+      "bucket_0_pass_rate": 0.0,
+      "bucket_0_count": 23,
+      "bucket_1_pass_rate": 0.0,
+      "bucket_1_count": 36,
+      "bucket_2_pass_rate": 0.0,
+      "bucket_2_count": 27,
+      "bucket_3_pass_rate": 0.0,
+      "bucket_3_count": 26,
+      "bucket_4_pass_rate": 0.0,
+      "bucket_4_count": 15
+    },
+    {
+      "gen_step": 30,
+      "n_total": 127,
+      "bucket_0_pass_rate": 0.0,
+      "bucket_0_count": 21,
+      "bucket_1_pass_rate": 0.0,
+      "bucket_1_count": 30,
+      "bucket_2_pass_rate": 0.0,
+      "bucket_2_count": 27,
+      "bucket_3_pass_rate": 0.0,
+      "bucket_3_count": 26,
+      "bucket_4_pass_rate": 0.0,
+      "bucket_4_count": 23
+    },
+    {
+      "gen_step": 40,
+      "n_total": 127,
+      "bucket_0_pass_rate": 0.7727272510528564,
+      "bucket_0_count": 22,
+      "bucket_1_pass_rate": 0.5909090638160706,
+      "bucket_1_count": 22,
+      "bucket_2_pass_rate": 0.625,
+      "bucket_2_count": 24,
+      "bucket_3_pass_rate": 0.7599999904632568,
+      "bucket_3_count": 25,
+      "bucket_4_pass_rate": 0.7058823704719543,
+      "bucket_4_count": 34
+    },
+    {
+      "gen_step": 50,
+      "n_total": 127,
+      "bucket_0_pass_rate": 0.0,
+      "bucket_0_count": 19,
+      "bucket_1_pass_rate": 0.0,
+      "bucket_1_count": 18,
+      "bucket_2_pass_rate": 0.0,
+      "bucket_2_count": 23,
+      "bucket_3_pass_rate": 0.0,
+      "bucket_3_count": 29,
+      "bucket_4_pass_rate": 0.0,
+      "bucket_4_count": 38
+    }
+  ]
+}

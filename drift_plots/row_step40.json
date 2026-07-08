@@ -1,0 +1,30 @@
+{
+  "step": 40,
+  "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/bcb-generator-fixer-qwen2.5-coder-7b-marlowe-v3-merged/global_step_40/actor_merged",
+  "n_valid": 127,
+  "target_cos": {
+    "mean": 0.7372902631759644,
+    "median": 0.7390515804290771,
+    "std": 0.030823012813925743,
+    "n": 127.0,
+    "err_lo": 0.0027351001060253294,
+    "err_hi": 0.0027351001060253294
+  },
+  "synthetic_cos": {
+    "mean": 0.7339555621147156,
+    "median": 0.7352808713912964,
+    "std": 0.029872363433241844,
+    "n": 127.0,
+    "err_lo": 0.0026507436144131043,
+    "err_hi": 0.0026507436144131043
+  },
+  "use_margin": true,
+  "margin": {
+    "mean": 0.003342630574479699,
+    "median": 0.004168011713773012,
+    "std": 0.00891532190144062,
+    "n": 127.0,
+    "err_lo": 0.000791106892278338,
+    "err_hi": 0.000791106892278338
+  }
+}

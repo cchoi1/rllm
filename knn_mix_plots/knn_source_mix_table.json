@@ -1,0 +1,98 @@
+[
+  {
+    "step": 10,
+    "bugbench:test_small": 0.33031490445137024,
+    "bugbench_base:test_small": 0.4692912995815277,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.007480315864086151,
+    "bugbench_human:test_small": 0.14370082318782806,
+    "bugbench_qwen7b_sampled:test_small": 0.04921259731054306
+  },
+  {
+    "step": 20,
+    "bugbench:test_small": 0.38740167021751404,
+    "bugbench_base:test_small": 0.3511812388896942,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.008661417290568352,
+    "bugbench_human:test_small": 0.19212594628334045,
+    "bugbench_qwen7b_sampled:test_small": 0.0606299452483654
+  },
+  {
+    "step": 30,
+    "bugbench:test_small": 0.3795275092124939,
+    "bugbench_base:test_small": 0.3200788199901581,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.011417321860790253,
+    "bugbench_human:test_small": 0.2224409282207489,
+    "bugbench_qwen7b_sampled:test_small": 0.06653545796871185
+  },
+  {
+    "step": 40,
+    "bugbench:test_small": 0.39330703020095825,
+    "bugbench_base:test_small": 0.2539370357990265,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.01456692535430193,
+    "bugbench_human:test_small": 0.2570866346359253,
+    "bugbench_qwen7b_sampled:test_small": 0.0811024010181427
+  },
+  {
+    "step": 50,
+    "bugbench:test_small": 0.36811012029647827,
+    "bugbench_base:test_small": 0.22913385927677155,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.021653538569808006,
+    "bugbench_human:test_small": 0.2767716348171234,
+    "bugbench_qwen7b_sampled:test_small": 0.10433075577020645
+  },
+  {
+    "step": 60,
+    "bugbench:test_small": 0.35866135358810425,
+    "bugbench_base:test_small": 0.24999995529651642,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.022047236561775208,
+    "bugbench_human:test_small": 0.2618109881877899,
+    "bugbench_qwen7b_sampled:test_small": 0.10748033970594406
+  },
+  {
+    "step": 70,
+    "bugbench:test_small": 0.2921259105205536,
+    "bugbench_base:test_small": 0.1759842485189438,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.0669291540980339,
+    "bugbench_human:test_small": 0.29015740752220154,
+    "bugbench_qwen7b_sampled:test_small": 0.17480313777923584
+  },
+  {
+    "step": 80,
+    "bugbench:test_small": 0.31811025738716125,
+    "bugbench_base:test_small": 0.17795273661613464,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.059055134654045105,
+    "bugbench_human:test_small": 0.2822834551334381,
+    "bugbench_qwen7b_sampled:test_small": 0.1625984162092209
+  },
+  {
+    "step": 90,
+    "bugbench:test_small": 0.325196772813797,
+    "bugbench_base:test_small": 0.17874011397361755,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.0590551383793354,
+    "bugbench_human:test_small": 0.279527485370636,
+    "bugbench_qwen7b_sampled:test_small": 0.15748031437397003
+  },
+  {
+    "step": 100,
+    "bugbench:test_small": 0.32440945506095886,
+    "bugbench_base:test_small": 0.19094489514827728,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.05669292435050011,
+    "bugbench_human:test_small": 0.27834638953208923,
+    "bugbench_qwen7b_sampled:test_small": 0.14960630238056183
+  },
+  {
+    "step": 110,
+    "bugbench:test_small": 0.2799212336540222,
+    "bugbench_base:test_small": 0.14251968264579773,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.08858271688222885,
+    "bugbench_human:test_small": 0.3015747666358948,
+    "bugbench_qwen7b_sampled:test_small": 0.18740156292915344
+  },
+  {
+    "step": 120,
+    "bugbench:test_small": 0.2653542757034302,
+    "bugbench_base:test_small": 0.12913385033607483,
+    "bugbench_gpt-oss-20b_sampled:test_small": 0.0992126613855362,
+    "bugbench_human:test_small": 0.3062991201877594,
+    "bugbench_qwen7b_sampled:test_small": 0.20000001788139343
+  }
+]

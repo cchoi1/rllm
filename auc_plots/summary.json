@@ -1,0 +1,110 @@
+[
+  {
+    "step": 10,
+    "auc_combined": 0.9949508649017298,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 195.42242622375488
+  },
+  {
+    "step": 20,
+    "auc_combined": 0.987993288486577,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 204.11339020729065
+  },
+  {
+    "step": 30,
+    "auc_combined": 0.9812759625519251,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 145.99185299873352
+  },
+  {
+    "step": 40,
+    "auc_combined": 0.9747310744621489,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 152.2690076828003
+  },
+  {
+    "step": 50,
+    "auc_combined": 0.9747969495938992,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 146.78345608711243
+  },
+  {
+    "step": 60,
+    "auc_combined": 0.9672581220162441,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 206.23049235343933
+  },
+  {
+    "step": 70,
+    "auc_combined": 0.9356671213342427,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 171.82319378852844
+  },
+  {
+    "step": 80,
+    "auc_combined": 0.9429172608345217,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 143.30589199066162
+  },
+  {
+    "step": 90,
+    "auc_combined": 0.942241071982144,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 366.48219084739685
+  },
+  {
+    "step": 100,
+    "auc_combined": 0.9500976501953003,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 120.70537400245667
+  },
+  {
+    "step": 110,
+    "auc_combined": 0.9708270041540084,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 125.23636317253113
+  },
+  {
+    "step": 120,
+    "auc_combined": 0.9937864250728502,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "n_target": 508,
+    "wall_time_sec": 138.37724328041077
+  }
+]

@@ -1,0 +1,81 @@
+{
+  "step": 90,
+  "ckpt": "/users/cchoi1/rllm/checkpoints/rllm-agent/bcb-generator-fixer-qwen2.5-coder-7b-marlowe-v3-merged/global_step_90/actor_merged",
+  "eval": {
+    "dataset": "bigcodebench",
+    "split": "test_small",
+    "n_eval_tasks_requested": 128,
+    "n_eval_tasks_used": 127,
+    "n_gen_per_task": 8,
+    "n_gen_total": 1016,
+    "seed": 123
+  },
+  "target": {
+    "specs": "bugbench:test_small bugbench_human:test_small bugbench_qwen7b_sampled:test_small bugbench_gpt-oss-20b_sampled:test_small",
+    "exclude_same_task": false,
+    "max_target_per_source": 0,
+    "n_target_total": 508,
+    "sources": [
+      "bugbench:test_small",
+      "bugbench_gpt-oss-20b_sampled:test_small",
+      "bugbench_human:test_small",
+      "bugbench_qwen7b_sampled:test_small"
+    ]
+  },
+  "embed": {
+    "model_name": "voyage-code-3",
+    "mode": "diff",
+    "diff_context_lines": 0,
+    "diff_edits_only": true,
+    "include_problem": false
+  },
+  "auc": {
+    "combined": {
+      "auc": 0.942241071982144,
+      "diag": {
+        "w_norm": 0.19475492835144861,
+        "score_mean_gen": 0.3224945664405823,
+        "score_mean_tgt": 0.12773963809013367
+      },
+      "n_target": 508
+    },
+    "per_source": {
+      "bugbench:test_small": {
+        "auc": 0.9632726765453531,
+        "n_target": 127,
+        "diag": {
+          "w_norm": 0.24611356854538782,
+          "score_mean_gen": 0.10325346887111664,
+          "score_mean_tgt": -0.14286008477210999
+        }
+      },
+      "bugbench_gpt-oss-20b_sampled:test_small": {
+        "auc": 0.9999069998139997,
+        "n_target": 127,
+        "diag": {
+          "w_norm": 0.32880109548668723,
+          "score_mean_gen": 0.37884148955345154,
+          "score_mean_tgt": 0.05004040151834488
+        }
+      },
+      "bugbench_human:test_small": {
+        "auc": 0.9595759191518383,
+        "n_target": 127,
+        "diag": {
+          "w_norm": 0.2104419618854986,
+          "score_mean_gen": 0.15632404386997223,
+          "score_mean_tgt": -0.054117921739816666
+        }
+      },
+      "bugbench_qwen7b_sampled:test_small": {
+        "auc": 0.9839419678839357,
+        "n_target": 127,
+        "diag": {
+          "w_norm": 0.21948640048603876,
+          "score_mean_gen": 0.3114403784275055,
+          "score_mean_tgt": 0.09195394068956375
+        }
+      }
+    }
+  }
+}
